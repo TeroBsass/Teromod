@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "teromod:item/powered_rail_fast"
+  }
+}

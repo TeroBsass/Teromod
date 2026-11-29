@@ -16,5 +16,11 @@
   "enchantment.teromod.absorption": "Поглощение",
   "item.teromod.creation_template": "Шаблон созидания",
   "item.teromod.creation_template.lore": "Стол кузнеца: любой нагрудник + элитры",
-  "item.teromod.elytra_upgrade": "С элитрами"
+  "item.teromod.elytra_upgrade": "С элитрами",
+  "block.teromod.powered_rail_fast": "Энергорельсы (скорость II)",
+  "block.teromod.powered_rail_turbo": "Энергорельсы (скорость III)",
+  "item.teromod.powered_rail_fast": "Энергорельсы (скорость II)",
+  "item.teromod.powered_rail_turbo": "Энергорельсы (скорость III)",
+  "item.teromod.rail_booster": "Ускоритель рельс",
+  "item.teromod.rail_turbo_booster": "Турбо-ускоритель рельс"
 }

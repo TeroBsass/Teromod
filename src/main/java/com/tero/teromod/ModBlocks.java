@@ -29,6 +29,27 @@ public class ModBlocks {
             ITEMS.registerSimpleBlockItem(PLAYER_DETECTOR_RAIL);
 
 
+    // POWERED RAILS WITH HIGHER SPEED LEVELS (level 1 is the vanilla powered rail)
+    public static final DeferredBlock<BoostedPoweredRailBlock> POWERED_RAIL_FAST =
+            BLOCKS.register("powered_rail_fast", id -> new BoostedPoweredRailBlock(2,
+                    BlockBehaviour.Properties.of()
+                            .noCollision()
+                            .strength(0.7F)
+                            .sound(SoundType.METAL)
+                            .setId(ResourceKey.create(Registries.BLOCK, id))));
+    public static final DeferredItem<BlockItem> POWERED_RAIL_FAST_ITEM =
+            ITEMS.registerSimpleBlockItem(POWERED_RAIL_FAST);
+
+    public static final DeferredBlock<BoostedPoweredRailBlock> POWERED_RAIL_TURBO =
+            BLOCKS.register("powered_rail_turbo", id -> new BoostedPoweredRailBlock(3,
+                    BlockBehaviour.Properties.of()
+                            .noCollision()
+                            .strength(0.7F)
+                            .sound(SoundType.METAL)
+                            .setId(ResourceKey.create(Registries.BLOCK, id))));
+    public static final DeferredItem<BlockItem> POWERED_RAIL_TURBO_ITEM =
+            ITEMS.registerSimpleBlockItem(POWERED_RAIL_TURBO);
+
     //RAIL_CREATOR
     public static final DeferredBlock<RailCreatorBlock> RAIL_CREATOR =
             BLOCKS.registerBlock(

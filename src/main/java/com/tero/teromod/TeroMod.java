@@ -46,6 +46,10 @@ public class TeroMod {
                         output.accept(ModBlocks.ENDER_DISPENSER_ITEM);
                         output.accept(ModBlocks.BOOK_TABLE_ITEM);
                         output.accept(ModItems.CREATION_TEMPLATE);
+                        output.accept(ModItems.RAIL_BOOSTER);
+                        output.accept(ModItems.RAIL_TURBO_BOOSTER);
+                        output.accept(ModBlocks.POWERED_RAIL_FAST_ITEM);
+                        output.accept(ModBlocks.POWERED_RAIL_TURBO_ITEM);
                     })
                     .build());
 

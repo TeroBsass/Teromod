@@ -23,5 +23,11 @@
   "enchantment.teromod.absorption": "Absorption",
   "item.teromod.creation_template": "Creation Template",
   "item.teromod.creation_template.lore": "Smithing Table: any chestplate + elytra",
-  "item.teromod.elytra_upgrade": "Has Elytra"
+  "item.teromod.elytra_upgrade": "Has Elytra",
+  "block.teromod.powered_rail_fast": "Powered Rail (Speed II)",
+  "block.teromod.powered_rail_turbo": "Powered Rail (Speed III)",
+  "item.teromod.powered_rail_fast": "Powered Rail (Speed II)",
+  "item.teromod.powered_rail_turbo": "Powered Rail (Speed III)",
+  "item.teromod.rail_booster": "Rail Booster",
+  "item.teromod.rail_turbo_booster": "Rail Turbo Booster"
 }
