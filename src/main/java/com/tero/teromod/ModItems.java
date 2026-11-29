@@ -23,6 +23,14 @@ public final class ModItems {
                             Component.translatable("item.teromod.creation_template.lore")
                                     .withStyle(ChatFormatting.GRAY))))));
 
+    /** Right-click a powered rail with it to raise the rail to speed level 2. */
+    public static final DeferredItem<Item> RAIL_BOOSTER = ITEMS.registerItem("rail_booster",
+            props -> new Item(props.rarity(Rarity.UNCOMMON)));
+
+    /** Right-click a powered rail with it to raise the rail to speed level 3 (the maximum). */
+    public static final DeferredItem<Item> RAIL_TURBO_BOOSTER = ITEMS.registerItem("rail_turbo_booster",
+            props -> new Item(props.rarity(Rarity.RARE)));
+
     private ModItems() {
     }
 }

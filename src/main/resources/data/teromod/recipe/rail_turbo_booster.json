@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "D": "minecraft:diamond",
+    "B": "teromod:rail_booster",
+    "E": "minecraft:ender_eye"
+  },
+  "pattern": [
+    "DBD",
+    "BEB",
+    "DBD"
+  ],
+  "result": {
+    "id": "teromod:rail_turbo_booster",
+    "count": 4
+  }
+}
