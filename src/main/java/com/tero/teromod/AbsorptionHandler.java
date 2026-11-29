@@ -16,12 +16,12 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  * (the hit does no damage at all). The chances of the four pieces add up:
  *
  * <pre>
- *   level I  : 12.5% per piece -> 1 piece 12.5%, 2 pieces 25%, 3 pieces 37.5%, full set 50%
- *   level II : 20%   per piece -> 1 piece 20%,   2 pieces 40%, 3 pieces 60%,   full set 80%
+ *   level I  : 10% per piece   -> 1 piece 10%,   2 pieces 20%, 3 pieces 30%,   full set 40%
+ *   level II : 16% per piece   -> 1 piece 16%,   2 pieces 32%, 3 pieces 48%,   full set 64%
  * </pre>
  *
  * Mixed levels simply add up (for example a full set of three level II pieces and one level I piece
- * is 3 * 20% + 12.5% = 72.5%). It works on any damage except what bypasses even invulnerability
+ * is 3 * 16% + 10% = 58%). It works on any damage except what bypasses even invulnerability
  * (the void and the /kill command), so the player can never become impossible to kill.
  *
  * Absorption only decides whether the hit happens. It does not touch effects, so Effect Protection
@@ -31,7 +31,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 public class AbsorptionHandler {
     private static final EquipmentSlot[] ARMOR_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-    private static final float[] CHANCE_PER_PIECE = {0.0F, 0.125F, 0.20F};
+    private static final float[] CHANCE_PER_PIECE = {0.0F, 0.10F, 0.16F};
 
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
