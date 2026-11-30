@@ -114,7 +114,7 @@ public class EnderiteArmorHandler {
         for (int i = 0; i < 8; i++) {
             double angle = attacker.getRandom().nextDouble() * Math.PI * 2;
             double dist = 3 + attacker.getRandom().nextDouble() * 3;
-            if (attacker.randomTeleport(ox + Math.cos(angle) * dist, oy, oz + Math.sin(angle) * dist, true)) {
+            if (attacker.randomTeleport(ox + Math.cos(angle) * dist, oy, oz + Math.sin(angle) * dist, true, state -> true)) {
                 level.sendParticles(ParticleTypes.PORTAL, ox, oy + 1, oz, 24, 0.3, 0.6, 0.3, 0.3);
                 level.playSound(null, ox, oy, oz, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 1.0F);
                 return;

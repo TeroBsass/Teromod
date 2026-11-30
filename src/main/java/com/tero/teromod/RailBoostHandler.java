@@ -57,7 +57,7 @@ public class RailBoostHandler {
             return; // standing or crawling: nothing to speed up
         }
         // The cart itself is capped at the vanilla top speed, so the extra distance is added on top of it.
-        cart.move(MoverType.SELF, motion.scale(rail.getSpeedFactor() - 1.0));
+        cart.move(MoverType.SELF, motion.scale(rail.getRailSpeed() - 1.0));
     }
 
     @SubscribeEvent
