@@ -21,16 +21,16 @@ public final class EnderiteArmor {
             Identifier.fromNamespaceAndPath(TeroMod.MODID, "enderite"));
 
     // Netherite-diamond (Advanced Netherite) is 5/7/9/5, toughness 4, durability 37 -> enderite is above it.
-    public static final ArmorMaterial MATERIAL = new ArmorMaterial(42, defense(), 25,
-            SoundEvents.ARMOR_EQUIP_NETHERITE, 5.0F, 0.15F, REPAIRS, ASSET);
+    public static final ArmorMaterial MATERIAL = new ArmorMaterial(50, defense(), 25,
+            SoundEvents.ARMOR_EQUIP_NETHERITE, 6.0F, 0.2F, REPAIRS, ASSET);
 
     private static EnumMap<ArmorType, Integer> defense() {
         EnumMap<ArmorType, Integer> map = new EnumMap<>(ArmorType.class);
-        map.put(ArmorType.BOOTS, 6);
-        map.put(ArmorType.LEGGINGS, 8);
-        map.put(ArmorType.CHESTPLATE, 10);
-        map.put(ArmorType.HELMET, 6);
-        map.put(ArmorType.BODY, 13);
+        map.put(ArmorType.BOOTS, 7);
+        map.put(ArmorType.LEGGINGS, 9);
+        map.put(ArmorType.CHESTPLATE, 11);
+        map.put(ArmorType.HELMET, 7);
+        map.put(ArmorType.BODY, 15);
         return map;
     }
 

@@ -1,0 +1,25 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "teromod:enderite"
+      }
+    ],
+    "humanoid_baby": [
+      {
+        "texture": "teromod:enderite"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "teromod:enderite"
+      }
+    ],
+    "wings": [
+      {
+        "texture": "minecraft:elytra",
+        "use_player_texture": true
+      }
+    ]
+  }
+}
