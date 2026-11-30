@@ -12,6 +12,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -24,7 +30,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  *   <li>chestplate: 25% chance that whoever hits you is thrown a few blocks away by an ender blink;</li>
  *   <li>leggings: Speed I;</li>
  *   <li>boots: no damage from ender pearls, no fall damage;</li>
- *   <li>full set: Jump Boost I.</li>
+ *   <li>full set: Jump Boost I, and thrown ender pearls are not used up.</li>
  * </ul>
  */
 @EventBusSubscriber(modid = TeroMod.MODID)
@@ -40,6 +46,27 @@ public class EnderiteArmorHandler {
                 && wears(e, EquipmentSlot.CHEST, ModItems.ENDERITE_CHESTPLATE.get())
                 && wears(e, EquipmentSlot.LEGS, ModItems.ENDERITE_LEGGINGS.get())
                 && wears(e, EquipmentSlot.FEET, ModItems.ENDERITE_BOOTS.get());
+    }
+
+    /**
+     * Full set: the thrown pearl is not used up. The item is shrunk right after the projectile is spawned,
+     * so the held stack gets one extra pearl here and the shrink leaves the count unchanged.
+     */
+    @SubscribeEvent
+    public static void onPearlThrown(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide() || event.loadedFromDisk()
+                || !(event.getEntity() instanceof ThrownEnderpearl pearl)
+                || !(pearl.getOwner() instanceof ServerPlayer player)
+                || player.hasInfiniteMaterials() || !fullSet(player)) {
+            return;
+        }
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack held = player.getItemInHand(hand);
+            if (held.is(Items.ENDER_PEARL)) {
+                held.grow(1);
+                return;
+            }
+        }
     }
 
     @SubscribeEvent
