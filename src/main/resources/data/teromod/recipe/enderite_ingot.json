@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "teromod:enderite_core",
+    "teromod:enderite_shell",
+    "minecraft:amethyst_shard",
+    "minecraft:amethyst_shard"
+  ],
+  "result": {
+    "id": "teromod:enderite_ingot",
+    "count": 1
+  }
+}

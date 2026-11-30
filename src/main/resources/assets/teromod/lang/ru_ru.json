@@ -22,5 +22,14 @@
   "item.teromod.powered_rail_fast": "Энергорельсы (скорость II)",
   "item.teromod.powered_rail_turbo": "Энергорельсы (скорость III)",
   "item.teromod.rail_booster": "Ускоритель рельс",
-  "item.teromod.rail_turbo_booster": "Турбо-ускоритель рельс"
+  "item.teromod.rail_turbo_booster": "Турбо-ускоритель рельс",
+  "item.teromod.enderite_core": "Ядро эндерита",
+  "item.teromod.enderite_shell": "Оболочка эндерита",
+  "item.teromod.enderite_ingot": "Эндеритовый слиток",
+  "item.teromod.enderite_upgrade_template": "Шаблон кузнечного дела",
+  "item.teromod.enderite_upgrade_template.lore": "Улучшение: эндеритовая броня",
+  "item.teromod.enderite_helmet": "Эндеритовый шлем",
+  "item.teromod.enderite_chestplate": "Эндеритовый нагрудник",
+  "item.teromod.enderite_leggings": "Эндеритовые поножи",
+  "item.teromod.enderite_boots": "Эндеритовые ботинки"
 }

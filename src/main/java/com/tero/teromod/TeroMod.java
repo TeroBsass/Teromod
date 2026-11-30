@@ -48,6 +48,14 @@ public class TeroMod {
                         output.accept(ModItems.CREATION_TEMPLATE);
                         output.accept(ModItems.RAIL_BOOSTER);
                         output.accept(ModItems.RAIL_TURBO_BOOSTER);
+                        output.accept(ModItems.ENDERITE_CORE);
+                        output.accept(ModItems.ENDERITE_SHELL);
+                        output.accept(ModItems.ENDERITE_INGOT);
+                        output.accept(ModItems.ENDERITE_UPGRADE_TEMPLATE);
+                        output.accept(ModItems.ENDERITE_HELMET);
+                        output.accept(ModItems.ENDERITE_CHESTPLATE);
+                        output.accept(ModItems.ENDERITE_LEGGINGS);
+                        output.accept(ModItems.ENDERITE_BOOTS);
                         output.accept(ModBlocks.POWERED_RAIL_FAST_ITEM);
                         output.accept(ModBlocks.POWERED_RAIL_TURBO_ITEM);
                     })
