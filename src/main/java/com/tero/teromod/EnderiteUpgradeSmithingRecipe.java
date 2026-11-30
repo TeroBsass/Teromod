@@ -30,7 +30,7 @@ import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 
 /**
- * Smithing table: Enderite Upgrade Template + a netherite-diamond armor piece (Advanced Netherite, tag
+ * Smithing table: Netherite Upgrade Template (vanilla) + a netherite-diamond armor piece (Advanced Netherite, tag
  * teromod:enderite_upgrade_bases) + Enderite Ingot = the matching enderite piece. Everything that was on the
  * old piece (trim, enchantments, name, damage) is kept. If the piece has elytra wings the result keeps the
  * glider and gets the enderite wings model.
@@ -59,7 +59,7 @@ public class EnderiteUpgradeSmithingRecipe extends SimpleSmithingRecipe {
         if (template == null) {
             base = Ingredient.of(BuiltInRegistries.ITEM.getOrThrow(BASES));
             addition = Optional.of(Ingredient.of(ModItems.ENDERITE_INGOT.get()));
-            template = Optional.of(Ingredient.of(ModItems.ENDERITE_UPGRADE_TEMPLATE.get()));
+            template = Optional.of(Ingredient.of(net.minecraft.world.item.Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE));
         }
     }
 
