@@ -67,7 +67,8 @@ public class ElytraChestplateSmithingRecipe extends SimpleSmithingRecipe {
      */
     private static final Map<String, Set<String>> WINGED_ASSETS = Map.of(
             "minecraft", Set.of("leather", "chainmail", "iron", "gold", "diamond", "netherite", "copper"),
-            "advancednetherite", Set.of("netherite_iron", "netherite_gold", "netherite_emerald", "netherite_diamond"));
+            "advancednetherite", Set.of("netherite_iron", "netherite_gold", "netherite_emerald", "netherite_diamond"),
+            "teromod", Set.of("enderite"));
 
     // Created on first use: the items are not registered yet while this class is being loaded.
     private Optional<Ingredient> template;

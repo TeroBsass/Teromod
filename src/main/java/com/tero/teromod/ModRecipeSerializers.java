@@ -18,6 +18,10 @@ public final class ModRecipeSerializers {
             RECIPE_SERIALIZERS.register("elytra_chestplate_smithing",
                     () -> ElytraChestplateSmithingRecipe.SERIALIZER);
 
+    public static final Supplier<RecipeSerializer<EnderiteUpgradeSmithingRecipe>> ENDERITE_UPGRADE_SMITHING =
+            RECIPE_SERIALIZERS.register("enderite_upgrade_smithing",
+                    () -> EnderiteUpgradeSmithingRecipe.SERIALIZER);
+
     private ModRecipeSerializers() {
     }
 }

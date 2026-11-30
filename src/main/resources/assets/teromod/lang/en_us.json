@@ -29,5 +29,14 @@
   "item.teromod.powered_rail_fast": "Powered Rail (Speed II)",
   "item.teromod.powered_rail_turbo": "Powered Rail (Speed III)",
   "item.teromod.rail_booster": "Rail Booster",
-  "item.teromod.rail_turbo_booster": "Rail Turbo Booster"
+  "item.teromod.rail_turbo_booster": "Rail Turbo Booster",
+  "item.teromod.enderite_core": "Enderite Core",
+  "item.teromod.enderite_shell": "Enderite Shell",
+  "item.teromod.enderite_ingot": "Enderite Ingot",
+  "item.teromod.enderite_upgrade_template": "Smithing Template",
+  "item.teromod.enderite_upgrade_template.lore": "Upgrade: Enderite Armor",
+  "item.teromod.enderite_helmet": "Enderite Helmet",
+  "item.teromod.enderite_chestplate": "Enderite Chestplate",
+  "item.teromod.enderite_leggings": "Enderite Leggings",
+  "item.teromod.enderite_boots": "Enderite Boots"
 }

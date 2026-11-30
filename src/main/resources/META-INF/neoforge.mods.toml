@@ -85,3 +85,11 @@ Extra funcs for Vanila minecraft.
 # stop your mod loading on the server for example.
 #[features.${mod_id}]
 #openGLVersion="[3.2,)"
+
+# Advanced Netherite is optional: the enderite armor upgrade recipe needs its netherite-diamond armor.
+[[dependencies.${mod_id}]]
+    modId="advancednetherite"
+    type="optional"
+    versionRange="[0,)"
+    ordering="NONE"
+    side="BOTH"
