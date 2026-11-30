@@ -24,7 +24,7 @@ public class BoostedPoweredRailBlock extends PoweredRailBlock {
     }
 
     /** How much faster than a vanilla powered rail a cart moves along this rail. */
-    public double getSpeedFactor() {
+    public double getRailSpeed() {
         return railLevel >= 3 ? RailBoostHandler.LEVEL_3_SPEED : RailBoostHandler.LEVEL_2_SPEED;
     }
 }
