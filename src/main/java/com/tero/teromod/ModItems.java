@@ -42,13 +42,6 @@ public final class ModItems {
             props -> new Item(props.rarity(Rarity.RARE).fireResistant()));
     public static final DeferredItem<Item> ENDERITE_INGOT = ITEMS.registerItem("enderite_ingot",
             props -> new Item(props.rarity(Rarity.EPIC).fireResistant()));
-    public static final DeferredItem<Item> ENDERITE_UPGRADE_TEMPLATE = ITEMS.registerItem("enderite_upgrade_template",
-            props -> new Item(props
-                    .rarity(Rarity.RARE)
-                    .component(DataComponents.LORE, new ItemLore(List.of(
-                            Component.translatable("item.teromod.enderite_upgrade_template.lore")
-                                    .withStyle(ChatFormatting.GRAY))))));
-
     public static final DeferredItem<Item> ENDERITE_HELMET = armor("enderite_helmet", ArmorType.HELMET);
     public static final DeferredItem<Item> ENDERITE_CHESTPLATE = armor("enderite_chestplate", ArmorType.CHESTPLATE);
     public static final DeferredItem<Item> ENDERITE_LEGGINGS = armor("enderite_leggings", ArmorType.LEGGINGS);

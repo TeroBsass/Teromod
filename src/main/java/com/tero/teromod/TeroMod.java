@@ -51,7 +51,6 @@ public class TeroMod {
                         output.accept(ModItems.ENDERITE_CORE);
                         output.accept(ModItems.ENDERITE_SHELL);
                         output.accept(ModItems.ENDERITE_INGOT);
-                        output.accept(ModItems.ENDERITE_UPGRADE_TEMPLATE);
                         output.accept(ModItems.ENDERITE_HELMET);
                         output.accept(ModItems.ENDERITE_CHESTPLATE);
                         output.accept(ModItems.ENDERITE_LEGGINGS);
