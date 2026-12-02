@@ -1,6 +1,7 @@
 package com.tero.teromod;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.RandomSource;
@@ -42,7 +43,7 @@ public class DragonAltarBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected @NonNull VoxelShape getShape(@NonNull BlockState state, @NonNull net.minecraft.world.level.BlockGetter level,
+    protected @NonNull VoxelShape getShape(@NonNull BlockState state, @NonNull BlockGetter level,
                                            @NonNull BlockPos pos, @NonNull CollisionContext context) {
         return SHAPE;
     }
@@ -53,7 +54,7 @@ public class DragonAltarBlock extends BaseEntityBlock {
                                                         @NonNull BlockHitResult hit) {
         if (!level.isClientSide()) {
             if (state.getValue(ACTIVE)) {
-                player.displayClientMessage(Component.translatable("message.teromod.altar_busy"), true);
+                player.sendOverlayMessage(Component.translatable("message.teromod.altar_busy"));
             } else {
                 player.openMenu(new SimpleMenuProvider(
                         (id, inventory, p) -> new DragonAltarMenu(id, inventory, pos),

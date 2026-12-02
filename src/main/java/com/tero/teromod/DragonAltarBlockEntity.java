@@ -36,7 +36,7 @@ public class DragonAltarBlockEntity extends BlockEntity {
             return false;
         }
         if (!serverLevel.getEntitiesOfClass(AbyssalSovereign.class, new AABB(worldPosition).inflate(150.0)).isEmpty()) {
-            player.displayClientMessage(Component.translatable("message.teromod.altar_boss_exists"), true);
+            player.sendOverlayMessage(Component.translatable("message.teromod.altar_boss_exists"));
             return false;
         }
         summonTicks = 1;

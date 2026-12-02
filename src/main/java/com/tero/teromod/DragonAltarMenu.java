@@ -64,7 +64,12 @@ public class DragonAltarMenu extends AbstractContainerMenu {
             player.closeContainer();
         } else {
             triggered = false;
-            player.getInventory().placeItemBackInInventory(container.removeItemNoUpdate(0));
+            {
+                ItemStack returned = container.removeItemNoUpdate(0);
+                if (!returned.isEmpty() && !player.getInventory().add(returned) && player.level() instanceof net.minecraft.server.level.ServerLevel serverlevel)  {
+                    player.spawnAtLocation(serverlevel, returned);
+                }
+            }
         }
     }
 

@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -715,7 +716,7 @@ public class AbyssalSovereign extends Monster {
             case LASER -> {
                 trackTarget(target, 8.0F);
                 if (getPhase() >= 2) {
-                    flyToward(arenaPos().above(7).getCenter(), 0.35);
+                    flyToward(Vec3.atCenterOf(arenaPos().above(7)), 0.35);
                 }
                 if (t == 18) {
                     scheduleLasers(level);
@@ -775,6 +776,34 @@ public class AbyssalSovereign extends Monster {
         level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_SCREAM, SoundSource.HOSTILE, 1.0F, 1.6F);
     }
 
+    // ---- helpers for the 26.3 API (invulnerableTime is private there and hurtMarked is gone)
+
+    private static java.lang.reflect.Field invulnerableTimeField;
+    private static boolean invulnerableTimeFailed;
+
+    /** Lets the next hit through the invulnerability window that follows a hit. */
+    private static void resetInvulnerability(LivingEntity entity) {
+        if (invulnerableTimeFailed) {
+            return;
+        }
+        try {
+            if (invulnerableTimeField == null) {
+                invulnerableTimeField = Entity.class.getDeclaredField("invulnerableTime");
+                invulnerableTimeField.setAccessible(true);
+            }
+            invulnerableTimeField.setInt(entity, 0);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            invulnerableTimeFailed = true; // the two half-hits then simply share one invulnerability window
+        }
+    }
+
+    /** Players decide their own movement, so a knockback has to be sent to them; other entities sync by themselves. */
+    private static void syncMotion(Entity entity) {
+        if (entity instanceof ServerPlayer player) {
+            player.connection.send(new ClientboundSetEntityMotionPacket(player.getId(), player.getDeltaMovement()));
+        }
+    }
+
     // ---- damage dealing
 
     private boolean canHit(LivingEntity entity) {
@@ -799,14 +828,14 @@ public class AbyssalSovereign extends Monster {
     /** Half of the hit is normal mob damage (armor applies), half is magic damage that ignores armor. */
     private void hurtVictim(ServerLevel level, LivingEntity victim, double mult, double knock) {
         float base = (float) (Config.BOSS_DAMAGE.get() * phaseDamageMult() * mult);
-        victim.invulnerableTime = 0;
+        resetInvulnerability(victim);
         victim.hurtServer(level, damageSources().mobAttack(this), base * 0.5F);
-        victim.invulnerableTime = 0;
+        resetInvulnerability(victim);
         victim.hurtServer(level, damageSources().indirectMagic(this, this), base * 0.5F);
         Vec3 dir = new Vec3(victim.getX() - getX(), 0, victim.getZ() - getZ());
         dir = dir.lengthSqr() > 1.0E-4 ? dir.normalize() : forward();
         victim.setDeltaMovement(dir.x * knock, 0.45 + knock * 0.12, dir.z * knock);
-        victim.hurtMarked = true;
+        syncMotion(victim);
         applyEffects(victim);
     }
 
@@ -1114,7 +1143,7 @@ public class AbyssalSovereign extends Monster {
             Vec3 dir = new Vec3(e.getX() - getX(), 0, e.getZ() - getZ());
             dir = dir.lengthSqr() > 1.0E-4 ? dir.normalize() : new Vec3(1, 0, 0);
             e.setDeltaMovement(dir.x * 2.2, 0.9, dir.z * 2.2);
-            e.hurtMarked = true;
+            syncMotion(e);
         }
     }
 
@@ -1155,7 +1184,7 @@ public class AbyssalSovereign extends Monster {
             double speed = 0.4 + random.nextDouble() * 0.9;
             block.setDeltaMovement(out.x * speed + (random.nextDouble() - 0.5) * 0.4,
                     0.5 + random.nextDouble() * 0.9, out.z * speed + (random.nextDouble() - 0.5) * 0.4);
-            block.hurtMarked = true;
+            syncMotion(block);
         }
         if (random.nextInt(3) == 0) {
             level.playSound(null, c.x, c.y + ROOF_REL_Y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 3.0F, 0.6F + random.nextFloat() * 0.4F);
