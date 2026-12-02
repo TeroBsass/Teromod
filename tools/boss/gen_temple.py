@@ -27,6 +27,8 @@ OBS = P('minecraft:obsidian'); CRY = P('minecraft:crying_obsidian'); AM = P('min
 PUR = P('minecraft:purpur_block'); PURP = P('minecraft:purpur_pillar', {'axis': 'y'})
 CALC = P('minecraft:calcite'); SEA = P('minecraft:sea_lantern')
 GLASS = P('minecraft:purple_stained_glass'); MAG = P('minecraft:magenta_stained_glass'); CYAN = P('minecraft:cyan_stained_glass'); BLK = P('minecraft:black_stained_glass')
+P_TERRA = P('minecraft:purple_terracotta'); M_TERRA = P('minecraft:magenta_terracotta'); C_TERRA = P('minecraft:cyan_terracotta')
+GOLD = P('minecraft:gold_block'); QPIL = P('minecraft:quartz_pillar', {'axis': 'y'})
 MCARPET = P('minecraft:magenta_carpet'); CCARPET = P('minecraft:cyan_carpet')
 ROD = P('minecraft:end_rod', {'facing': 'up'})
 CHAIN = P('minecraft:chain', {'axis': 'y', 'waterlogged': 'false'})
@@ -44,7 +46,7 @@ for x in range(SX):
         for y in range(SY): put(x, y, z, AIR)
         for y in range(0, FLOOR): put(x, y, z, BR)
         edge = x in (0, SX - 1) or z in (0, SZ - 1)
-        put(x, FLOOR, z, OBS if (x + z) % 2 == 0 and not edge else BR)
+        put(x, FLOOR, z, CALC if edge and (x + z) % 4 == 0 else PUR if (x + z) % 2 == 0 else BR)
 
 # 2. floor patterns: central nave strip + circle around altar
 for x in range(SX):
@@ -55,7 +57,8 @@ for x in range(SX):
         elif d <= 4.5: put(x, FLOOR, z, AM if d > 3.5 else OBS)
 for z in range(3, SZ - 3):
     if math.hypot(CX - CX, z - CZ) > 7.5:
-        for x in range(CX - 1, CX + 2): put(x, FLOOR, z, CRY if z % 4 == 0 else OBS)
+        for x in range(CX - 1, CX + 2):
+            put(x, FLOOR, z, MAG if x == CX and z % 4 == 0 else PUR if x == CX else CYAN if z % 4 == 0 else OBS)
 
 # 3. walls
 for y in range(FLOOR + 1, 14):
@@ -80,6 +83,28 @@ for zc in (9, 15, 29, 35):
     for y in range(5, 13):
         put(2, y, zc - 2, CALC); put(2, y, zc + 2, CALC)
         put(SX - 3, y, zc - 2, CALC); put(SX - 3, y, zc + 2, CALC)
+# Raised jewel-toned mosaics turn the inner brick walls into designed ceremonial panels.
+for zc in (4, 20, 24, 40):
+    for wall_x in (2, SX - 3):
+        for dz in range(-2, 3):
+            for y in range(6, 13):
+                if abs(dz) == 2 or y in (6, 12):
+                    material = CALC
+                elif dz == 0 and y in (8, 9, 10):
+                    material = GOLD if y == 9 else AM
+                elif abs(dz) == 1 and y in (7, 11):
+                    material = M_TERRA
+                else:
+                    material = C_TERRA if (dz + y) % 2 else P_TERRA
+                put(wall_x, y, zc + dz, material)
+# A bright altar-side frieze adds color across the full width of the nave.
+for x in range(4, SX - 4):
+    if x not in (9, 23):
+        put(x, 12, 18, M_TERRA if x % 2 else CALC)
+        put(x, 12, 26, C_TERRA if x % 2 else CALC)
+for x in (8, 24):
+    for y in range(7, 13):
+        put(x, y, 18, QPIL); put(x, y, 26, QPIL)
 # 5. main door in the south gable (z=0,1)
 for x in range(CX - 2, CX + 3):
     for y in range(FLOOR + 1, FLOOR + 7):
@@ -112,8 +137,9 @@ for k in range(0, 9):
 # 8. bright nave columns, colored capitals and suspended lights
 for z in (6, 12, 32, 38):
     for x in (9, 23):
-        for y in range(FLOOR + 1, 13): put(x, y, z, PIL if y % 3 else CALC)
-        put(x, 13, z, AM)
+        for y in range(FLOOR + 1, 13):
+            put(x, y, z, PIL if y % 3 else (M_TERRA if (x + z) % 2 else C_TERRA))
+        put(x, 13, z, GOLD if z in (12, 32) else AM)
 # ceiling beams + bright lanterns and sea-lantern chandeliers
 for z in (6, 12, 32, 38, CZ):
     for x in range(2, SX - 2): put(x, 13, z, PILX)

@@ -1,5 +1,8 @@
 package com.tero.teromod;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -13,7 +16,6 @@ import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -36,6 +38,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 @EventBusSubscriber(modid = TeroMod.MODID)
 public class EnderiteArmorHandler {
     private static final float REPEL_CHANCE = 0.25F;
+    private static final Map<ServerPlayer, Integer> PEARL_REFUNDS = new WeakHashMap<>();
 
     private static boolean wears(LivingEntity entity, EquipmentSlot slot, Item item) {
         return entity.getItemBySlot(slot).is(item);
@@ -48,26 +51,16 @@ public class EnderiteArmorHandler {
                 && wears(e, EquipmentSlot.FEET, ModItems.ENDERITE_BOOTS.get());
     }
 
-    /** Restore the pearl whether vanilla consumes it immediately before or after adding the projectile. */
+    /** Queue the refund until after EnderpearlItem.use has consumed its input stack. */
     @SubscribeEvent
     public static void onPearlThrown(EntityJoinLevelEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel serverLevel) || event.loadedFromDisk()
+        if (!(event.getLevel() instanceof ServerLevel) || event.loadedFromDisk()
                 || !(event.getEntity() instanceof ThrownEnderpearl pearl)
                 || !(pearl.getOwner() instanceof ServerPlayer player)
                 || player.hasInfiniteMaterials() || !fullSet(player)) {
             return;
         }
-        for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack held = player.getItemInHand(hand);
-            if (held.is(Items.ENDER_PEARL)) {
-                held.grow(1);
-                return;
-            }
-        }
-        ItemStack restored = new ItemStack(Items.ENDER_PEARL);
-        if (!player.getInventory().add(restored)) {
-            player.spawnAtLocation(serverLevel, restored);
-        }
+        PEARL_REFUNDS.merge(player, 1, Integer::sum);
     }
 
     @SubscribeEvent
@@ -87,7 +80,17 @@ public class EnderiteArmorHandler {
     @SubscribeEvent
     public static void onTick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();
-        if (player.level().isClientSide() || player.tickCount % 20 != 0) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !(player.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        Integer refundCount = PEARL_REFUNDS.remove(serverPlayer);
+        if (refundCount != null) {
+            ItemStack pearls = new ItemStack(Items.ENDER_PEARL, refundCount);
+            if (!serverPlayer.getInventory().add(pearls)) {
+                serverPlayer.spawnAtLocation(serverLevel, pearls);
+            }
+        }
+        if (player.tickCount % 20 != 0) {
             return;
         }
         if (wears(player, EquipmentSlot.HEAD, ModItems.ENDERITE_HELMET.get())) {

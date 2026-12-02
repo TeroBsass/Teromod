@@ -106,43 +106,40 @@ def sigil():
     return im
 
 def gui():
-    W, H = 176, 222
-    im = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = im.load(); dr = ImageDraw.Draw(im)
-    for y in range(H):
-        for x in range(W):
-            g = 0.75 + 0.25 * (y / H)
-            d[x, y] = sh((22, 14, 36), g * (0.95 + random.random() * 0.1))
-    PUR = (150, 80, 220, 255); DK = (8, 4, 16, 255); LT = (200, 130, 255, 255)
-    dr.rectangle([0, 0, W - 1, H - 1], outline=DK); dr.rectangle([1, 1, W - 2, H - 2], outline=PUR)
-    dr.rectangle([2, 2, W - 3, H - 3], outline=sh((60, 30, 90), 1))
-    for (cx, cy) in [(3, 3), (W - 4, 3), (3, H - 4), (W - 4, H - 4)]: dr.rectangle([cx - 1, cy - 1, cx + 1, cy + 1], fill=LT)
-    # screen 10,10 156x70
-    dr.rectangle([9, 9, 166, 80], fill=DK, outline=PUR)
-    dr.rectangle([10, 10, 165, 79], fill=(6, 3, 14, 255))
-    for y in range(10, 80, 2): dr.line([10, y, 165, y], fill=(14, 8, 28, 255))
-    for (x, y) in [(10, 10), (165, 10), (10, 79), (165, 79)]: dr.rectangle([x - 1, y - 1, x + 1, y + 1], fill=LT)
-    # runic ring around the slot, centered at (88,110)
-    cx, cy = 88, 110
-    dr.ellipse([cx - 24, cy - 24, cx + 24, cy + 24], outline=sh(PUR, 0.6))
-    dr.ellipse([cx - 20, cy - 20, cx + 20, cy + 20], outline=sh(PUR, 0.9))
-    for a in range(0, 360, 30):
-        r = 22; x = cx + r * math.cos(math.radians(a)); y = cy + r * math.sin(math.radians(a))
-        dr.rectangle([x - 1, y - 1, x + 1, y + 1], fill=LT)
-    for a in (0, 90, 180, 270):
-        x = cx + 30 * math.cos(math.radians(a)); y = cy + 30 * math.sin(math.radians(a))
-        dr.polygon([(x, y - 3), (x + 3, y), (x, y + 3), (x - 3, y)], fill=PUR)
-    dr.line([10, 108, cx - 32, 108], fill=PUR); dr.line([cx + 32, 108, 165, 108], fill=PUR)
-    # slot frame 18x18 at (79,101)
-    dr.rectangle([79, 101, 96, 118], fill=(10, 5, 20, 255), outline=LT)
-    dr.rectangle([80, 102, 95, 117], fill=(4, 2, 10, 255))
-    # inventory slots
-    def slot(x, y):
-        dr.rectangle([x, y, x + 17, y + 17], fill=(12, 7, 22, 255), outline=sh((90, 50, 140), 1))
-        dr.rectangle([x + 1, y + 1, x + 16, y + 16], fill=(4, 2, 10, 255))
-    for r in range(3):
-        for c in range(9): slot(7 + 18 * c, 139 + 18 * r)
-    for c in range(9): slot(7 + 18 * c, 197)
-    dr.line([8, 134, W - 9, 134], fill=sh(PUR, 0.5)); dr.line([8, 192, W - 9, 192], fill=sh(PUR, 0.5))
+    W, H = 220, 244
+    im = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); dr = ImageDraw.Draw(im)
+    BG = (12, 7, 26, 255); EDGE = (135, 76, 205, 255); BRIGHT = (224, 126, 255, 255)
+    DIM = (69, 39, 108, 255); CYAN = (85, 220, 238, 255); GOLD = (226, 179, 93, 255)
+    dr.rectangle([0, 0, W - 1, H - 1], fill=BG, outline=EDGE, width=2)
+    dr.rectangle([4, 4, W - 5, H - 5], outline=DIM)
+    for x, sx in ((7, 1), (W - 8, -1)):
+        for y, sy in ((7, 1), (H - 8, -1)):
+            dr.line([x, y, x + sx * 7, y], fill=BRIGHT)
+            dr.line([x, y, x, y + sy * 7], fill=BRIGHT)
+        for y in range(24, 138, 9):
+            dr.point([x, y], fill=CYAN if y % 3 == 0 else DIM)
+    # The vanilla container renderer draws the interactive slots; keep their wells clear here.
+    dr.line([11, 23, W - 12, 23], fill=EDGE)
+    dr.rectangle([11, 28, W - 12, 91], fill=(7, 5, 20, 255), outline=BRIGHT)
+    dr.rectangle([14, 31, W - 15, 88], outline=DIM)
+    for y in range(34, 87, 4):
+        dr.line([16, y, W - 17, y], fill=(29, 18, 47, 255))
+    cx, cy = 110, 120
+    for radius, color in ((25, DIM), (22, EDGE), (19, (30, 17, 50, 255)), (17, DIM)):
+        dr.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], outline=color)
+    dr.ellipse([cx - 13, cy - 13, cx + 13, cy + 13], outline=BRIGHT)
+    for angle in range(0, 360, 45):
+        x0 = cx + int(21 * math.cos(math.radians(angle)))
+        y0 = cy + int(21 * math.sin(math.radians(angle)))
+        x1 = cx + int(25 * math.cos(math.radians(angle)))
+        y1 = cy + int(25 * math.sin(math.radians(angle)))
+        dr.line([x0, y0, x1, y1], fill=CYAN if angle % 90 else GOLD)
+    dr.line([11, 145, W - 12, 145], fill=EDGE)
+    dr.line([11, 151, W - 12, 151], fill=DIM)
+    dr.rectangle([14, 154, W - 15, 234], fill=(14, 9, 30, 255), outline=DIM)
+    dr.line([17, 238, W - 18, 238], fill=EDGE)
+    for x in range(23, W - 22, 8):
+        dr.point([x, 238], fill=GOLD if x % 4 == 3 else BRIGHT)
     return im
 
 def save(im, path): im.save(f'{A}/{path}')

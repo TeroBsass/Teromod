@@ -14,8 +14,8 @@ import org.jspecify.annotations.NonNull;
 
 /** One slot for the Abyssal Sigil. Placing it starts the ritual and closes the screen. */
 public class DragonAltarMenu extends AbstractContainerMenu {
-    public static final int GUI_WIDTH = 176;
-    public static final int GUI_HEIGHT = 222;
+    public static final int GUI_WIDTH = 220;
+    public static final int GUI_HEIGHT = 244;
     private final Container container = new SimpleContainer(1);
     private final BlockPos pos;
     private boolean triggered;
@@ -28,7 +28,7 @@ public class DragonAltarMenu extends AbstractContainerMenu {
         super(ModMenus.DRAGON_ALTAR.get(), id);
         this.pos = pos;
         this.playerRef = inventory.player;
-        addSlot(new Slot(container, 0, 80, 102) {
+        addSlot(new Slot(container, 0, 102, 112) {
             @Override
             public boolean mayPlace(@NonNull ItemStack stack) {
                 return stack.is(ModItems.ABYSSAL_SIGIL.get());
@@ -41,11 +41,11 @@ public class DragonAltarMenu extends AbstractContainerMenu {
         });
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(inventory, column + row * 9 + 9, 8 + column * 18, 140 + row * 18));
+                addSlot(new Slot(inventory, column + row * 9 + 9, 30 + column * 18, 158 + row * 18));
             }
         }
         for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(inventory, column, 8 + column * 18, 198));
+            addSlot(new Slot(inventory, column, 30 + column * 18, 216));
         }
     }
 
