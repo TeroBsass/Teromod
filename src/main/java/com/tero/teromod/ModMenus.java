@@ -21,4 +21,8 @@ public class ModMenus {
     public static final Supplier<MenuType<BookTableMenu>> BOOK_TABLE = MENUS.register(
             "book_table", () -> IMenuTypeExtension.create(BookTableMenu::new)
     );
+
+    public static final Supplier<MenuType<DragonAltarMenu>> DRAGON_ALTAR = MENUS.register(
+            "dragon_altar", () -> IMenuTypeExtension.create(DragonAltarMenu::new)
+    );
 }

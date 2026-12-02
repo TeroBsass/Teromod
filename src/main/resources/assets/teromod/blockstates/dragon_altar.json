@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "teromod:block/dragon_altar"
+    },
+    "active=true": {
+      "model": "teromod:block/dragon_altar_active"
+    }
+  }
+}

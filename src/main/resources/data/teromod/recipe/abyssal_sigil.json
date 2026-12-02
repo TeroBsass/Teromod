@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ENE",
+    "DHD",
+    "ESE"
+  ],
+  "key": {
+    "E": "teromod:enderite_core",
+    "N": "minecraft:nether_star",
+    "D": "minecraft:dragon_breath",
+    "H": "minecraft:dragon_head",
+    "S": "teromod:enderite_ingot"
+  },
+  "result": {
+    "id": "teromod:abyssal_sigil",
+    "count": 1
+  }
+}

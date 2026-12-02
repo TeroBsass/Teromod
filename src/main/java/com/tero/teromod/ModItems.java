@@ -36,6 +36,16 @@ public final class ModItems {
             props -> new Item(props.rarity(Rarity.RARE)));
 
     // ---- End tier: enderite ----
+    /** Placed in the dragon altar to summon the Abyssal Sovereign. */
+    public static final DeferredItem<Item> ABYSSAL_SIGIL = ITEMS.registerItem("abyssal_sigil",
+            props -> new Item(props
+                    .rarity(Rarity.EPIC)
+                    .stacksTo(1)
+                    .component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
+                    .component(DataComponents.LORE, new ItemLore(List.of(
+                            Component.translatable("item.teromod.abyssal_sigil.lore")
+                                    .withStyle(ChatFormatting.DARK_PURPLE))))));
+
     public static final DeferredItem<Item> ENDERITE_CORE = ITEMS.registerItem("enderite_core",
             props -> new Item(props.rarity(Rarity.RARE).fireResistant()));
     public static final DeferredItem<Item> ENDERITE_SHELL = ITEMS.registerItem("enderite_shell",

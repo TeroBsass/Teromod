@@ -36,5 +36,21 @@
   "item.teromod.enderite_helmet": "Enderite Helmet",
   "item.teromod.enderite_chestplate": "Enderite Chestplate",
   "item.teromod.enderite_leggings": "Enderite Leggings",
-  "item.teromod.enderite_boots": "Enderite Boots"
+  "item.teromod.enderite_boots": "Enderite Boots",
+  "block.teromod.abyssal_bricks": "Abyssal Bricks",
+  "block.teromod.abyssal_pillar": "Abyssal Pillar",
+  "block.teromod.dragon_altar": "Altar of the Dragon God",
+  "item.teromod.abyssal_sigil": "Abyssal Sigil",
+  "item.teromod.abyssal_sigil.lore": "Awakens the sovereign of the dragon and the dark",
+  "entity.teromod.abyssal_sovereign": "Abyssal Sovereign",
+  "gui.teromod.altar.title": "< ALTAR OF THE ABYSS >",
+  "gui.teromod.altar.line1": "> LINK ESTABLISHED...",
+  "gui.teromod.altar.line2": "> THE DRAGON GOD SLEEPS BELOW",
+  "gui.teromod.altar.line3": "> DARKNESS AWAITS ITS KING",
+  "gui.teromod.altar.line4": "> PLACE THE SIGIL TO AWAKEN",
+  "gui.teromod.altar.line5": "> WARNING: NO RETURN",
+  "message.teromod.altar_boss_exists": "The sovereign is already awake.",
+  "message.teromod.altar_busy": "The altar is silent. Something stirs...",
+  "subtitle.teromod.summon": "The dragon and the darkness are one",
+  "title.teromod.summon": "ABYSSAL SOVEREIGN"
 }

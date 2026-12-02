@@ -51,6 +51,10 @@ public class TeroMod {
                         output.accept(ModItems.ENDERITE_CORE);
                         output.accept(ModItems.ENDERITE_SHELL);
                         output.accept(ModItems.ENDERITE_INGOT);
+                        output.accept(ModBlocks.ABYSSAL_BRICKS_ITEM);
+                        output.accept(ModBlocks.ABYSSAL_PILLAR_ITEM);
+                        output.accept(ModBlocks.DRAGON_ALTAR_ITEM);
+                        output.accept(ModItems.ABYSSAL_SIGIL);
                         output.accept(ModItems.ENDERITE_HELMET);
                         output.accept(ModItems.ENDERITE_CHESTPLATE);
                         output.accept(ModItems.ENDERITE_LEGGINGS);
@@ -72,6 +76,7 @@ public class TeroMod {
         ModBlocks.ITEMS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
+        ModEntities.ENTITIES.register(modEventBus);
         ModMenus.MENUS.register(modEventBus);
         ModRecipeSerializers.RECIPE_SERIALIZERS.register(modEventBus);
         // Register the Deferred Register to the mod event bus so items get registered

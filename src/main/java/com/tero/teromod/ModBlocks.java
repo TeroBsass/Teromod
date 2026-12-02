@@ -104,4 +104,40 @@ public class ModBlocks {
 
     public static final DeferredItem<BlockItem> BOOK_TABLE_ITEM =
             ITEMS.registerSimpleBlockItem(BOOK_TABLE);
+
+    // ---- abyssal temple
+    public static final DeferredBlock<Block> ABYSSAL_BRICKS =
+            BLOCKS.register("abyssal_bricks", id -> new Block(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_PURPLE)
+                            .requiresCorrectToolForDrops()
+                            .strength(6.0F, 1200.0F)
+                            .sound(SoundType.DEEPSLATE_BRICKS)
+                            .setId(ResourceKey.create(Registries.BLOCK, id))));
+    public static final DeferredItem<BlockItem> ABYSSAL_BRICKS_ITEM =
+            ITEMS.registerSimpleBlockItem(ABYSSAL_BRICKS);
+
+    public static final DeferredBlock<net.minecraft.world.level.block.RotatedPillarBlock> ABYSSAL_PILLAR =
+            BLOCKS.register("abyssal_pillar", id -> new net.minecraft.world.level.block.RotatedPillarBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_BLACK)
+                            .requiresCorrectToolForDrops()
+                            .strength(6.0F, 1200.0F)
+                            .sound(SoundType.DEEPSLATE_BRICKS)
+                            .setId(ResourceKey.create(Registries.BLOCK, id))));
+    public static final DeferredItem<BlockItem> ABYSSAL_PILLAR_ITEM =
+            ITEMS.registerSimpleBlockItem(ABYSSAL_PILLAR);
+
+    public static final DeferredBlock<DragonAltarBlock> DRAGON_ALTAR =
+            BLOCKS.register("dragon_altar", id -> new DragonAltarBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_BLACK)
+                            .requiresCorrectToolForDrops()
+                            .strength(50.0F, 1200.0F)
+                            .sound(SoundType.DEEPSLATE_BRICKS)
+                            .noOcclusion()
+                            .lightLevel(state -> state.getValue(DragonAltarBlock.ACTIVE) ? 15 : 8)
+                            .setId(ResourceKey.create(Registries.BLOCK, id))));
+    public static final DeferredItem<BlockItem> DRAGON_ALTAR_ITEM =
+            ITEMS.registerSimpleBlockItem(DRAGON_ALTAR);
 }

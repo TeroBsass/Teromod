@@ -12,5 +12,6 @@ public class ClientSetup {
         event.register(ModMenus.RAIL_CREATOR.get(), RailCreatorScreen::new);
         event.register(ModMenus.ENDER_DISPENSER.get(), EnderDispenserScreen::new);
         event.register(ModMenus.BOOK_TABLE.get(), BookTableScreen::new);
+        event.register(ModMenus.DRAGON_ALTAR.get(), DragonAltarScreen::new);
     }
 }

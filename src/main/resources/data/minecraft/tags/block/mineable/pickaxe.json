@@ -4,6 +4,9 @@
     "teromod:player_detector_rail",
     "teromod:ender_dispenser",
     "teromod:stopper",
-    "teromod:rail_creator"
+    "teromod:rail_creator",
+    "teromod:abyssal_bricks",
+    "teromod:abyssal_pillar",
+    "teromod:dragon_altar"
   ]
 }

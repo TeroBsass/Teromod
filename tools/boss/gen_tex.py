@@ -1,0 +1,165 @@
+import math, random, sys
+from PIL import Image
+sys.path.insert(0,'.')
+from model_spec import P
+SIZE=256
+rng=random.Random(7)
+def mix(a,b,t): return tuple(int(a[i]*(1-t)+b[i]*t) for i in range(3))
+def clamp(c): return tuple(max(0,min(255,v)) for v in c)
+PAL=dict(plate=(40,30,64),plate_hi=(92,64,150),plate_lo=(20,14,34),glow=(236,110,255),glow2=(255,200,255),
+ fur_a=(228,218,248),fur_b=(168,148,214),fur_c=(104,84,160),fur_d=(54,40,96),skin=(14,10,22),skin_s=(52,26,92),
+ bone=(216,206,232),bone_lo=(120,104,150),gold=(196,160,86),gold_lo=(110,84,40),blade=(206,212,236),blade_lo=(120,130,170))
+def pack():
+    items=[]
+    for name,par,piv,rot,cubes in P:
+        for i,c in enumerate(cubes):
+            ox,oy,oz,w,h,d,style,flag=c
+            W=math.ceil(2*d+2*w); H=math.ceil(d+h)
+            items.append([name,i,W+1,H+1,c])
+    items.sort(key=lambda t:-t[3])
+    x=y=0; rowh=0; pos={}
+    for name,i,W,H,c in items:
+        if x+W>SIZE: x=0; y+=rowh; rowh=0
+        pos[(name,i)]=(x,y); x+=W; rowh=max(rowh,H)
+    assert y+rowh<=SIZE,(y+rowh)
+    return pos
+POS=pack()
+col=Image.new('RGBA',(SIZE,SIZE),(0,0,0,0)); glow=Image.new('RGBA',(SIZE,SIZE),(0,0,0,0))
+C=col.load(); G=glow.load()
+def put(x,y,c,g=None):
+    if 0<=x<SIZE and 0<=y<SIZE:
+        C[x,y]=clamp(c)+(255,)
+        if g is not None: G[x,y]=clamp(g)+(255,)
+def face(u,v,fw,fh,fname,style,flag):
+    fw=max(1,math.ceil(fw)); fh=max(1,math.ceil(fh))
+    for yy in range(fh):
+        for xx in range(fw):
+            c,g=paint(style,flag,fname,xx,yy,fw,fh)
+            put(u+xx,v+yy,c,g)
+def paint(style,flag,fname,x,y,w,h):
+    edge=(x==0 or y==0 or x==w-1 or y==h-1)
+    t=y/max(1,h-1)
+    n=rng.random()
+    g=None
+    if style=='plate':
+        c=mix(PAL['plate'],PAL['plate_lo'],t*0.6)
+        if edge: c=mix(c,PAL['plate_hi'],0.65)
+        elif (x+y)%7==0: c=mix(c,PAL['plate_hi'],0.18)
+        if n<0.06: c=mix(c,PAL['plate_hi'],0.25)
+        if x in (1,w-2) and y in (1,h-2): c=PAL['gold']
+        if flag=='chest' and fname=='front':
+            cx=w/2
+            if abs(x-cx)<1.2 and 3<y<h-3: c=PAL['glow']; g=PAL['glow']
+            if y in (h//2,) and abs(x-cx)<w/3: c=mix(PAL['plate_hi'],PAL['glow'],0.6); g=c
+        if flag in('arm','forearm','leg','shin') and fname in('front','back') and y%6==3 and 0<x<w-1: c=mix(c,PAL['glow'],0.5); g=c if rng.random()<0.7 else None
+        if flag=='pauldron' and (x+y)%5==0: c=PAL['plate_hi']
+        if flag=='boot' and fname=='front' and y==h-2: c=PAL['bone']
+        return c,g
+    if style=='trim':
+        c=mix(PAL['gold'],PAL['gold_lo'],t)
+        if edge: c=PAL['gold_lo']
+        if flag=='belt' and fname=='front' and abs(x-w/2)<1.5: c=PAL['glow']; g=c
+        if flag=='crest': c=mix(PAL['plate_hi'],PAL['plate'],t)
+        return c,g
+    if style=='helm':
+        c=mix(PAL['plate'],PAL['plate_lo'],t*0.5)
+        if edge: c=mix(c,PAL['plate_hi'],0.7)
+        if fname=='front':
+            if y==h//2-1 and 1<x<w-2 and x!=w//2 and x!=w//2-1: c=PAL['glow']; g=PAL['glow']
+            if y==h//2 and 1<x<w-2 and x not in (w//2,w//2-1): c=PAL['glow2']; g=PAL['glow2']
+            if y>=h-2 and 1<x<w-2: c=PAL['plate_lo']
+        return c,g
+    if style=='fur':
+        k=(x*7+(x//2)*3)%5
+        base=[PAL['fur_a'],PAL['fur_b'],PAL['fur_a'],PAL['fur_c'],PAL['fur_b']][k]
+        c=mix(base,PAL['fur_d'],min(1,t*0.9+(0.15 if (y+x)%3==0 else 0)))
+        if y%4==3: c=mix(c,PAL['fur_d'],0.35)
+        if n<0.08: c=mix(c,(255,255,255),0.5)
+        return c,None
+    if style=='skin':
+        c=PAL['skin']
+        if n<0.1: c=PAL['skin_s']
+        if flag=='teeth' and fname=='front' and y==0 and x%2==0: c=PAL['bone']
+        return c,None
+    if style=='horn':
+        c=mix(PAL['bone'],PAL['bone_lo'],t)
+        if edge: c=PAL['bone_lo']
+        return c,None
+    if style=='handle':
+        c=PAL['plate_lo'] if (x+y)%2 else PAL['plate']
+        return c,None
+    if style=='gold':
+        return mix(PAL['gold'],PAL['gold_lo'],0.0 if not edge else 1.0),None
+    if style=='blade':
+        c=mix(PAL['blade'],PAL['blade_lo'],0.0)
+        if fname in('front','back') and x==w//2: c=PAL['blade_lo']
+        if edge: c=PAL['glow']; g=PAL['glow']
+        return c,g
+    if style=='wing':
+        c=mix((26,16,46),(52,30,88),t)
+        if flag=='bone': c=mix(PAL['bone'],PAL['bone_lo'],t*0.7)
+        elif (x*2+y)%6==0 or (x-y)%9==0: c=mix(PAL['plate_hi'],PAL['glow'],0.4); g=(150,60,190)
+        if edge and flag!='bone': c=mix(c,PAL['plate_hi'],0.5)
+        return c,g
+    if style=='scale':
+        rowo=(y//3)%2*2
+        u=(x+rowo)%4; v=y%3
+        c=[PAL['plate_hi'],PAL['plate'],PAL['plate_lo']][v]
+        if u in(0,3): c=mix(c,PAL['plate_lo'],0.5)
+        if v==1 and u in(1,2) and (x//4+y//3)%5==0: c=PAL['glow']; g=PAL['glow']
+        return c,g
+    return (255,0,255),None
+for name,par,piv,rot,cubes in P:
+    for i,c in enumerate(cubes):
+        ox,oy,oz,w,h,d,style,flag=c
+        u,v=POS[(name,i)]
+        wi=math.ceil(w); hi=math.ceil(h); di=math.ceil(d)
+        face(u+di,v,wi,di,'top',style,flag)
+        face(u+di+wi,v,wi,di,'bottom',style,flag)
+        face(u,v+di,di,hi,'right',style,flag)
+        face(u+di,v+di,wi,hi,'front',style,flag)
+        face(u+di+wi,v+di,di,hi,'left',style,flag)
+        face(u+2*di+wi,v+di,wi,hi,'back',style,flag)
+OUT='/home/claude/teromod/src/main/resources/assets/teromod/textures/entity/'
+import os; os.makedirs(OUT,exist_ok=True)
+col.save(OUT+'abyssal_sovereign.png'); glow.save(OUT+'abyssal_sovereign_glow.png')
+# Java layer
+lines=[]
+for name,par,piv,rot,cubes in P:
+    cb=''
+    for i,c in enumerate(cubes):
+        ox,oy,oz,w,h,d,style,flag=c
+        u,v=POS[(name,i)]
+        cb+=f'.texOffs({u}, {v}).addBox({ox}F, {oy}F, {oz}F, {w}F, {h}F, {d}F)'
+    rx,ry,rz=[f'{math.radians(a):.5f}F' for a in rot]
+    pose=f'PartPose.offsetAndRotation({piv[0]}F, {piv[1]}F, {piv[2]}F, {rx}, {ry}, {rz})'
+    pv='root' if par=='root' else f'parts.get("{par}")'
+    lines.append(f'        parts.put("{name}", {pv}.addOrReplaceChild("{name}", CubeListBuilder.create(){cb}, {pose}));')
+java='''package com.tero.teromod.boss;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+
+/** GENERATED from tools/boss/model_spec.py - edit the spec and regenerate, or edit by hand. */
+public final class SovereignLayer {
+    public static LayerDefinition create() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+        Map<String, PartDefinition> parts = new HashMap<>();
+'''+'\n'.join(lines)+f'''
+        return LayerDefinition.create(mesh, {SIZE}, {SIZE});
+    }}
+
+    private SovereignLayer() {{
+    }}
+}}
+'''
+os.makedirs('/home/claude/teromod/src/main/java/com/tero/teromod/boss',exist_ok=True)
+open('/home/claude/teromod/src/main/java/com/tero/teromod/boss/SovereignLayer.java','w').write(java)
+print('parts',len(P),'ok')

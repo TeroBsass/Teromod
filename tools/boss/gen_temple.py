@@ -1,0 +1,159 @@
+"""Generates data/teromod/structure/abyssal_temple.nbt (33 x 23+ x 45 church of the dragon god).
+Local coords: floor y=3, altar block at (16,4,22). Roof starts at y=14 (= altar y + AbyssalSovereign.ROOF_REL_Y).
+Run: python3 gen_temple.py <output.nbt>"""
+import gzip, struct, os, sys, math
+def s(x): b = x.encode(); return struct.pack('>H', len(b)) + b
+def named(t, name, payload): return bytes([t]) + s(name) + payload
+def i(v): return struct.pack('>i', v)
+def tag_int(n, v): return named(3, n, i(v))
+def tag_str(n, v): return named(8, n, s(v))
+def tag_list(n, t, items): return named(9, n, bytes([t]) + i(len(items)) + b''.join(items))
+def compound(fields): return b''.join(fields) + b'\x00'
+
+SX, SY, SZ = 33, 24, 45
+CX, CZ = 16, 22
+FLOOR = 3
+pal = []; blocks = {}
+def P(name, props=None):
+    k = (name, tuple(sorted((props or {}).items())))
+    if k not in pal: pal.append(k)
+    return pal.index(k)
+def put(x, y, z, idx, nbt=None):
+    if 0 <= x < SX and 0 <= y < SY and 0 <= z < SZ: blocks[(x, y, z)] = (idx, nbt)
+
+AIR = P('minecraft:air')
+BR = P('teromod:abyssal_bricks'); PIL = P('teromod:abyssal_pillar', {'axis': 'y'}); PILX = P('teromod:abyssal_pillar', {'axis': 'x'})
+OBS = P('minecraft:obsidian'); CRY = P('minecraft:crying_obsidian'); AM = P('minecraft:amethyst_block')
+PUR = P('minecraft:purpur_block'); PURP = P('minecraft:purpur_pillar', {'axis': 'y'})
+GLASS = P('minecraft:purple_stained_glass'); MAG = P('minecraft:magenta_stained_glass'); BLK = P('minecraft:black_stained_glass')
+CARPET = P('minecraft:purple_carpet'); BCARPET = P('minecraft:black_carpet')
+ROD = P('minecraft:end_rod', {'facing': 'up'})
+CHAIN = P('minecraft:chain', {'axis': 'y', 'waterlogged': 'false'})
+LANT = P('minecraft:soul_lantern', {'hanging': 'true', 'waterlogged': 'false'})
+CANDLE = P('minecraft:purple_candle', {'candles': '4', 'lit': 'true', 'waterlogged': 'false'})
+CLUS = P('minecraft:amethyst_cluster', {'facing': 'up', 'waterlogged': 'false'})
+ALTAR = P('teromod:dragon_altar', {'active': 'false'})
+def stair(f): return P('minecraft:purpur_stairs', {'facing': f, 'half': 'bottom', 'shape': 'straight', 'waterlogged': 'false'})
+def chest(f): return P('minecraft:chest', {'facing': f, 'type': 'single', 'waterlogged': 'false'})
+def head(r): return P('minecraft:dragon_head', {'rotation': str(r), 'powered': 'false'})
+
+# 1. clear the whole box (replaces terrain), foundation below the floor
+for x in range(SX):
+    for z in range(SZ):
+        for y in range(SY): put(x, y, z, AIR)
+        for y in range(0, FLOOR): put(x, y, z, BR)
+        edge = x in (0, SX - 1) or z in (0, SZ - 1)
+        put(x, FLOOR, z, OBS if (x + z) % 2 == 0 and not edge else BR)
+
+# 2. floor patterns: central nave strip + circle around altar
+for x in range(SX):
+    for z in range(SZ):
+        d = math.hypot(x - CX, z - CZ)
+        if d <= 7.5 and d > 6.5: put(x, FLOOR, z, CRY)
+        elif d <= 6.5 and d > 4.5: put(x, FLOOR, z, PUR if (x + z) % 2 else OBS)
+        elif d <= 4.5: put(x, FLOOR, z, AM if d > 3.5 else OBS)
+for z in range(3, SZ - 3):
+    if math.hypot(CX - CX, z - CZ) > 7.5:
+        for x in range(CX - 1, CX + 2): put(x, FLOOR, z, CRY if z % 4 == 0 else OBS)
+
+# 3. walls
+for y in range(FLOOR + 1, 14):
+    for z in range(SZ):
+        for x in (0, 1, SX - 2, SX - 1): put(x, y, z, BR)
+    for x in range(SX):
+        for z in (0, 1, SZ - 2, SZ - 1): put(x, y, z, BR)
+# wall buttress pillars on the inside
+for z in range(6, SZ - 5, 6):
+    for y in range(FLOOR + 1, 14):
+        put(2, y, z, PIL); put(SX - 3, y, z, PIL)
+    put(2, 14, z, CRY); put(SX - 3, 14, z, CRY)
+# 4. windows (stained glass) in the long walls
+for zc in (9, 15, 29, 35):
+    for dz in (-1, 0, 1):
+        for y in range(6, 12):
+            col = MAG if y in (8, 9) else GLASS
+            for x in (0, 1, SX - 2, SX - 1): put(x, y, zc + dz, col)
+        for x in (0, 1, SX - 2, SX - 1): put(x, 12, zc, GLASS)
+# 5. main door in the south gable (z=0,1)
+for x in range(CX - 2, CX + 3):
+    for y in range(FLOOR + 1, FLOOR + 7):
+        arch = abs(x - CX) == 2 and y == FLOOR + 6
+        if not arch:
+            for z in (0, 1): put(x, y, z, AIR)
+for y in range(FLOOR + 1, FLOOR + 8):
+    put(CX - 3, y, 0, PIL); put(CX + 3, y, 0, PIL)
+put(CX - 3, FLOOR + 8, 0, ROD); put(CX + 3, FLOOR + 8, 0, ROD)
+# 6. dragon-eye window on the north wall (z=SZ-2..SZ-1)
+ey = 9
+for x in range(SX):
+    for y in range(FLOOR + 1, 14):
+        d = math.hypot(x - CX, y - ey)
+        if d <= 5.2 and d > 4.2:
+            for z in (SZ - 2, SZ - 1): put(x, y, z, CRY)
+        elif d <= 4.2:
+            slit = abs(x - CX) <= 0 and True
+            for z in (SZ - 2, SZ - 1): put(x, y, z, BLK if abs(x - CX) <= 0 else MAG)
+# 7. roof: stepped gabled shell (y>=14) + gables
+for k in range(0, 9):
+    y = 14 + k
+    for z in range(SZ):
+        for x in (2 * k, 2 * k + 1, SX - 1 - 2 * k, SX - 2 - 2 * k):
+            put(x, y, z, BR if k < 8 else CRY)
+    for x in range(2 * k, SX - 2 * k):
+        for z in (0, 1, SZ - 2, SZ - 1):
+            if put is not None: put(x, y, z, BR)
+# keep the gable dragon-eye and door openings clear of roof (they are below y=14) - nothing to do
+# 8. nave columns with dragon heads on capitals
+for z in (6, 12, 32, 38):
+    for x in (9, 23):
+        for y in range(FLOOR + 1, 13): put(x, y, z, PIL)
+        put(x, 13, z, CRY)
+# ceiling beams + hanging soul lanterns
+for z in (6, 12, 32, 38, CZ):
+    for x in range(2, SX - 2): put(x, 13, z, PILX)
+    for x in (CX, 9, 23):
+        put(x, 12, z, CHAIN); put(x, 11, z, LANT if x != CX else LANT)
+# 9. pews
+for z in (5, 7, 9, 11):
+    for x in list(range(10, 14)) + list(range(19, 23)): put(x, FLOOR + 1, z, stair('south'))
+for z in (33, 35, 37, 39):
+    for x in list(range(10, 14)) + list(range(19, 23)): put(x, FLOOR + 1, z, stair('north'))
+# 10. aisle carpet
+for z in range(2, SZ - 2):
+    if math.hypot(CX - CX, z - CZ) > 8:
+        for x in (CX - 1, CX, CX + 1): put(x, FLOOR + 1, z, CARPET if x == CX else BCARPET)
+# 11. altar + candles + amethyst + braziers
+put(CX, FLOOR + 1, CZ, ALTAR)
+for dx, dz in ((4, 4), (-4, 4), (4, -4), (-4, -4)):
+    put(CX + dx, FLOOR + 1, CZ + dz, CANDLE)
+for dx, dz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
+    put(CX + dx, FLOOR + 1, CZ + dz, CLUS)
+for dx, dz in ((6, 0), (-6, 0), (0, 6), (0, -6)):
+    for y in range(FLOOR + 1, FLOOR + 4): put(CX + dx, y, CZ + dz, PURP)
+    put(CX + dx, FLOOR + 4, CZ + dz, ROD)
+# 12. loot chests at the north end
+put(4, FLOOR + 1, SZ - 4, chest('south'), {'id': 'minecraft:chest', 'LootTable': 'teromod:chests/abyssal_temple'})
+put(SX - 5, FLOOR + 1, SZ - 4, chest('south'), {'id': 'minecraft:chest', 'LootTable': 'teromod:chests/abyssal_temple'})
+# 13. corner spires with dragon heads
+for (x, z, r) in ((0, 0, 12), (SX - 2, 0, 4), (0, SZ - 2, 12), (SX - 2, SZ - 2, 4)):
+    for y in range(14, 20):
+        for dx in (0, 1):
+            for dz in (0, 1): put(x + dx, y, z + dz, PIL)
+    put(x, 20, z, head(r)); put(x + 1, 20, z + 1, ROD)
+
+palette = []
+for name, props in pal:
+    f = [tag_str('Name', name)]
+    if props: f.append(named(10, 'Properties', compound([tag_str(k, v) for k, v in props])))
+    palette.append(compound(f))
+bl = []
+for (x, y, z), (idx, nbt) in sorted(blocks.items()):
+    f = [tag_list('pos', 3, [i(x), i(y), i(z)]), tag_int('state', idx)]
+    if nbt: f.append(named(10, 'nbt', compound([tag_str(k, v) for k, v in nbt.items()])))
+    bl.append(compound(f))
+root = compound([tag_list('size', 3, [i(SX), i(SY), i(SZ)]), tag_list('entities', 10, []), tag_list('blocks', 10, bl),
+                 tag_list('palette', 10, palette), tag_int('DataVersion', 4440)])
+out = sys.argv[1]
+os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+open(out, 'wb').write(gzip.compress(bytes([10]) + s('') + root))
+print(len(blocks), 'blocks,', len(pal), 'palette entries')
