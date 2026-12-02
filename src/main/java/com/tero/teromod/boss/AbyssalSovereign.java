@@ -1,0 +1,1164 @@
+package com.tero.teromod.boss;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+import com.tero.teromod.Config;
+import com.tero.teromod.ModEntities;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.AnimationState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The Abyssal Sovereign: three-phase boss summoned at the dragon altar.
+ * <ul>
+ *   <li>Phase 1: katana duelist on the ground. Heavy armor (damage reduction) that enchanted weapons pierce, parries, blinks.</li>
+ *   <li>Phase 2: breaks the temple roof, takes to the air, dives, sky lasers, kneels to heal behind a shield.</li>
+ *   <li>Phase 3: grows into a half-dragon: flame breath, violet fireballs, stomps, everything faster.</li>
+ * </ul>
+ * Health: vanilla caps max health at 1024, so each phase is its own health bar of up to 1024 HP.
+ * All the numbers live in {@link Config} (teromod-common.toml).
+ */
+public class AbyssalSovereign extends Monster {
+    /** The temple's roof starts this many blocks above the altar block. */
+    public static final int ROOF_REL_Y = 10;
+
+    private static final EntityDataAccessor<Integer> DATA_ACTION =
+            SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_PHASE =
+            SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_FLYING =
+            SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.BOOLEAN);
+
+    // ---- client side animation states (read by the renderer)
+    public final AnimationState idleState = new AnimationState();
+    public final AnimationState flyState = new AnimationState();
+    public final AnimationState[] actionStates = new AnimationState[SovereignAction.values().length];
+
+    // ---- server side state
+    private final ServerBossEvent bossEvent = new ServerBossEvent(java.util.UUID.randomUUID(),
+            Component.translatable("entity.teromod.abyssal_sovereign"),
+            BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.NOTCHED_10);
+    private SovereignAction action = SovereignAction.NONE;
+    private int actionTicks;
+    private int cooldown = 40;
+    private int parryCooldown;
+    private int blinkCooldown;
+    private int kneelCooldown = 400;
+    private int spawnTicks;
+    private int transitionTicks;
+    private int rescueTicks;
+    private int staggerBonusTicks;
+    private int attacksSinceLaser;
+    private float shield;
+    private boolean blinkQueued;
+    private @Nullable BlockPos arena;
+    private @Nullable LivingEntity parryAttacker;
+    private final Deque<BlockPos> roofQueue = new ArrayDeque<>();
+    private final List<Fireball> fireballs = new ArrayList<>();
+    private final List<Zone> zones = new ArrayList<>();
+    private final List<Strike> strikes = new ArrayList<>();
+
+    private static final class Fireball { Vec3 pos; Vec3 vel; int life = 120; Fireball(Vec3 p, Vec3 v) { pos = p; vel = v; } }
+    private static final class Zone { final Vec3 pos; int ttl = 120; Zone(Vec3 p) { pos = p; } }
+    private static final class Strike { final Vec3 pos; int delay; final int total; Strike(Vec3 p, int d) { pos = p; delay = d; total = d; } }
+
+    public AbyssalSovereign(EntityType<? extends AbyssalSovereign> type, Level level) {
+        super(type, level);
+        for (int i = 0; i < actionStates.length; i++) {
+            actionStates[i] = new AnimationState();
+        }
+        setPersistenceRequired();
+        bossEvent.setPlayBossMusic(true);
+        bossEvent.setDarkenScreen(false);
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+                .add(Attributes.MAX_HEALTH, 1024.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.3)
+                .add(Attributes.ATTACK_DAMAGE, 100.0)
+                .add(Attributes.FOLLOW_RANGE, 80.0)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0)
+                .add(Attributes.ARMOR, 0.0)
+                .add(Attributes.FALL_DAMAGE_MULTIPLIER, 0.0);
+    }
+
+    /** Spawns the boss on top of the altar. Returns null when spawning failed. */
+    public static @Nullable AbyssalSovereign summon(ServerLevel level, BlockPos altar) {
+        AbyssalSovereign boss = new AbyssalSovereign(ModEntities.ABYSSAL_SOVEREIGN.get(), level);
+        boss.setPos(altar.getX() + 0.5, altar.getY() + 1.0, altar.getZ() + 0.5);
+        boss.arena = altar.immutable();
+        boss.spawnTicks = SovereignAction.SPAWN.length;
+        boss.setAction(SovereignAction.SPAWN);
+        boss.applyPhaseStats(1);
+        boss.setHealth(boss.getMaxHealth());
+        return level.addFreshEntity(boss) ? boss : null;
+    }
+
+    // ------------------------------------------------------------------ data
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_ACTION, 0);
+        builder.define(DATA_PHASE, 1);
+        builder.define(DATA_FLYING, false);
+    }
+
+    public int getPhase() {
+        return this.entityData.get(DATA_PHASE);
+    }
+
+    public SovereignAction getAction() {
+        return SovereignAction.byId(this.entityData.get(DATA_ACTION));
+    }
+
+    public boolean isFlyingPose() {
+        return this.entityData.get(DATA_FLYING);
+    }
+
+    private void setAction(SovereignAction next) {
+        this.action = next;
+        this.actionTicks = 0;
+        this.entityData.set(DATA_ACTION, next.ordinal());
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        if (DATA_ACTION.equals(key) && level().isClientSide()) {
+            for (AnimationState state : actionStates) {
+                state.stop();
+            }
+            int id = this.entityData.get(DATA_ACTION);
+            if (id > 0 && id < actionStates.length) {
+                actionStates[id].start(this.tickCount);
+            }
+        }
+        super.onSyncedDataUpdated(key);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putInt("Phase", getPhase());
+        if (arena != null) {
+            output.putInt("ArenaX", arena.getX());
+            output.putInt("ArenaY", arena.getY());
+            output.putInt("ArenaZ", arena.getZ());
+        }
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        int phase = Mth.clamp(input.getIntOr("Phase", 1), 1, 3);
+        this.entityData.set(DATA_PHASE, phase);
+        applyPhaseStats(phase);
+        if (input.getIntOr("ArenaY", Integer.MIN_VALUE) != Integer.MIN_VALUE) {
+            arena = new BlockPos(input.getIntOr("ArenaX", 0), input.getIntOr("ArenaY", 0), input.getIntOr("ArenaZ", 0));
+        }
+    }
+
+    // ------------------------------------------------------------------ misc entity setup
+
+    @Override
+    protected void registerGoals() {
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) {
+        return false;
+    }
+
+    @Override
+    public boolean fireImmune() {
+        return true;
+    }
+
+    @Override
+    public void startSeenByPlayer(ServerPlayer player) {
+        super.startSeenByPlayer(player);
+        bossEvent.addPlayer(player);
+    }
+
+    @Override
+    public void stopSeenByPlayer(ServerPlayer player) {
+        super.stopSeenByPlayer(player);
+        bossEvent.removePlayer(player);
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        bossEvent.removeAllPlayers();
+        super.remove(reason);
+    }
+
+    private double phaseMaxHealth() {
+        return Mth.clamp(Config.BOSS_HEALTH_PER_PHASE.get(), 1, 1024);
+    }
+
+    private void applyPhaseStats(int phase) {
+        this.entityData.set(DATA_PHASE, phase);
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(phaseMaxHealth());
+        getAttribute(Attributes.SCALE).setBaseValue(phase >= 3 ? 1.55 : 1.0);
+    }
+
+    private double phaseDamageMult() {
+        return switch (getPhase()) {
+            case 1 -> 1.0;
+            case 2 -> 1.35;
+            default -> 1.8;
+        };
+    }
+
+    // ------------------------------------------------------------------ taking damage
+
+    @Override
+    public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
+        if (spawnTicks > 0 || transitionTicks > 0 || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
+            return true;
+        }
+        return super.isInvulnerableTo(level, source);
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        if (isInvulnerableTo(level, source) || isDeadOrDying()) {
+            return false;
+        }
+        Entity attacker = source.getEntity();
+        int phase = getPhase();
+
+        // Phase 1-2: sometimes parry a melee hit
+        if (phase < 3 && parryCooldown <= 0 && attacker instanceof LivingEntity living
+                && source.getDirectEntity() == attacker
+                && (action == SovereignAction.NONE || action == SovereignAction.LUNGE)
+                && staggerBonusTicks <= 0 && random.nextFloat() < 0.22F) {
+            parryCooldown = 70;
+            parryAttacker = living;
+            setAction(SovereignAction.PARRY);
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 2.0F, 0.6F);
+            return false;
+        }
+
+        float dealt = amount;
+        // Phase 1-2: heavy armor, pierced by weapon enchantments
+        if (phase < 3) {
+            float reduction = Config.BOSS_ARMOR_REDUCTION.get().floatValue();
+            dealt *= (1.0F - reduction) + reduction * piercing(source);
+        }
+        if (staggerBonusTicks > 0) {
+            dealt *= 1.5F;
+        }
+        dealt = Math.min(dealt, Config.BOSS_MAX_DAMAGE_PER_HIT.get().floatValue());
+
+        // Kneeling: a shield soaks everything
+        if (action == SovereignAction.KNEEL && shield > 0) {
+            shield -= dealt;
+            level.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 1.5, getZ(), 10, 0.8, 1.0, 0.8, 0.05);
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.HOSTILE, 2.0F, 0.8F);
+            if (shield <= 0) {
+                shield = 0;
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.SHIELD_BREAK, SoundSource.HOSTILE, 3.0F, 0.5F);
+                level.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 1.5, getZ(), 6, 1.0, 1.0, 1.0, 0.0);
+                staggerBonusTicks = SovereignAction.STAGGER.length + 40;
+                kneelCooldown = 500;
+                setAction(SovereignAction.STAGGER);
+            }
+            return true;
+        }
+
+        if (phase < 3 && getHealth() - dealt <= 1.0F) {
+            // health bar emptied: go to the next phase instead of dying
+            setHealth(1.0F);
+            beginTransition();
+            return true;
+        }
+        boolean hurt = super.hurtServer(level, source, dealt);
+        if (hurt && phase < 3 && blinkCooldown <= 0 && random.nextFloat() < 0.12F) {
+            blinkQueued = true;
+        }
+        return hurt;
+    }
+
+    /** 0..1: how well the attacker's weapon enchantments pierce the boss' armor. */
+    private float piercing(DamageSource source) {
+        Entity attacker = source.getEntity();
+        if (!(attacker instanceof LivingEntity living)) {
+            return 0.0F;
+        }
+        ItemStack weapon = living.getMainHandItem();
+        if (weapon.isEmpty()) {
+            return 0.0F;
+        }
+        ItemEnchantments enchantments = EnchantmentHelper.getEnchantmentsForCrafting(weapon);
+        float score = 0.0F;
+        for (var entry : enchantments.entrySet()) {
+            Holder<Enchantment> holder = entry.getKey();
+            int level = entry.getIntValue();
+            if (holder.is(Enchantments.BREACH)) {
+                score += 0.25F * level;
+            } else if (holder.is(Enchantments.SHARPNESS) || holder.is(Enchantments.SMITE)
+                    || holder.is(Enchantments.BANE_OF_ARTHROPODS) || holder.is(Enchantments.DENSITY)
+                    || holder.is(Enchantments.POWER) || holder.is(Enchantments.IMPALING)) {
+                score += 0.015F * level;
+            } else {
+                score += 0.05F * level;
+            }
+        }
+        return Mth.clamp(score, 0.0F, 1.0F);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        if (!level().isClientSide()) {
+            setAction(SovereignAction.DEATH);
+            fireballs.clear();
+            strikes.clear();
+            zones.clear();
+        }
+    }
+
+    @Override
+    protected void tickDeath() {
+        this.deathTime++;
+        if (level() instanceof ServerLevel level) {
+            if (this.deathTime % 3 == 0) {
+                level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 40, 1.0, 1.6, 1.0, 0.8);
+                level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.5, getZ(), 6, 0.8, 1.2, 0.8, 0.02);
+            }
+            if (this.deathTime >= SovereignAction.DEATH.length && !isRemoved()) {
+                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.5, getZ(), 3, 1.0, 1.0, 1.0, 0.0);
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_DEATH, SoundSource.HOSTILE, 4.0F, 0.7F);
+                ExperienceOrb.award(level, position(), Config.BOSS_XP.get());
+                remove(Entity.RemovalReason.KILLED);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ ticking
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level() instanceof ServerLevel serverLevel) {
+            serverTick(serverLevel);
+        } else {
+            clientTick();
+        }
+    }
+
+    private void clientTick() {
+        idleState.startIfStopped(this.tickCount);
+        if (isFlyingPose()) {
+            flyState.startIfStopped(this.tickCount);
+        } else {
+            flyState.stop();
+        }
+        if (random.nextInt(2) == 0) {
+            level().addParticle(ParticleTypes.PORTAL, getRandomX(0.6), getRandomY(), getRandomZ(0.6),
+                    (random.nextDouble() - 0.5) * 0.4, -random.nextDouble() * 0.4, (random.nextDouble() - 0.5) * 0.4);
+        }
+    }
+
+    private BlockPos arenaPos() {
+        return arena != null ? arena : blockPosition();
+    }
+
+    private void serverTick(ServerLevel level) {
+        updateBossBar();
+        tickDebris(level);
+        tickFireballs(level);
+        tickZones(level);
+        tickStrikes(level);
+        if (isDeadOrDying()) {
+            return;
+        }
+        if (parryCooldown > 0) parryCooldown--;
+        if (blinkCooldown > 0) blinkCooldown--;
+        if (kneelCooldown > 0) kneelCooldown--;
+        if (staggerBonusTicks > 0) staggerBonusTicks--;
+        tickVoidRescue(level);
+
+        if (spawnTicks > 0) {
+            tickSpawn(level);
+            return;
+        }
+        if (transitionTicks > 0) {
+            tickTransition(level);
+            return;
+        }
+
+        LivingEntity target = getTarget();
+        if (target != null && (!target.isAlive() || (target instanceof Player p && (p.isCreative() || p.isSpectator())))) {
+            setTarget(null);
+            target = null;
+        }
+        boolean wantsFlight = getPhase() >= 2 && action != SovereignAction.KNEEL && action != SovereignAction.STAGGER
+                && action != SovereignAction.DEATH;
+        setNoGravity(wantsFlight || rescueTicks > 0);
+        this.entityData.set(DATA_FLYING, wantsFlight && !onGround());
+
+        if (action != SovereignAction.NONE) {
+            tickAction(level, target);
+            return;
+        }
+        if (target == null) {
+            idleBehaviour(level);
+            return;
+        }
+        faceTowards(target, 25.0F);
+        approach(target);
+        if (cooldown > 0) {
+            cooldown--;
+        } else {
+            chooseAttack(level, target);
+        }
+    }
+
+    private void idleBehaviour(ServerLevel level) {
+        Player nearest = level.getNearestPlayer(this, 60.0);
+        if (nearest != null && !nearest.isCreative() && !nearest.isSpectator()) {
+            setTarget(nearest);
+        } else if (getPhase() >= 2) {
+            Vec3 home = Vec3.atCenterOf(arenaPos()).add(0, 4, 0);
+            flyToward(home, 0.4);
+        }
+    }
+
+    private void updateBossBar() {
+        float progress = getHealth() / Math.max(1.0F, getMaxHealth());
+        bossEvent.setProgress(Mth.clamp(progress, 0.0F, 1.0F));
+        Component name = Component.translatable("entity.teromod.abyssal_sovereign")
+                .append(Component.literal("  [" + getPhase() + "/3]"));
+        bossEvent.setName(name);
+        bossEvent.setOverlay(getPhase() >= 3 ? BossEvent.BossBarOverlay.NOTCHED_20 : BossEvent.BossBarOverlay.NOTCHED_10);
+    }
+
+    // ------------------------------------------------------------------ movement helpers
+
+    private void faceTowards(Entity target, float maxStep) {
+        double dx = target.getX() - getX();
+        double dz = target.getZ() - getZ();
+        float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+        float next = Mth.approachDegrees(getYRot(), yaw, maxStep);
+        setYRot(next);
+        setYBodyRot(next);
+        setYHeadRot(next);
+    }
+
+    private Vec3 forward() {
+        float yaw = getYRot() * ((float) Math.PI / 180F);
+        return new Vec3(-Mth.sin(yaw), 0, Mth.cos(yaw));
+    }
+
+    private void approach(LivingEntity target) {
+        double dist = distanceTo(target);
+        if (getPhase() >= 2) {
+            Vec3 goal = new Vec3(target.getX(), target.getY() + 2.5, target.getZ());
+            Vec3 away = position().subtract(goal).multiply(1, 0, 1);
+            if (dist < 5.5 && away.lengthSqr() > 0.01) {
+                goal = goal.add(away.normalize().scale(6.0));
+            }
+            flyToward(goal, 0.55);
+        } else if (dist > 3.5) {
+            getNavigation().moveTo(target, 1.25);
+        } else {
+            getNavigation().stop();
+        }
+    }
+
+    private void flyToward(Vec3 goal, double speed) {
+        Vec3 delta = goal.subtract(position());
+        double len = delta.length();
+        if (len > 0.6) {
+            setDeltaMovement(getDeltaMovement().scale(0.6).add(delta.scale(speed / len * 0.4)));
+        } else {
+            setDeltaMovement(getDeltaMovement().scale(0.5));
+        }
+    }
+
+    private void stopMoving() {
+        getNavigation().stop();
+        setDeltaMovement(getDeltaMovement().multiply(0.2, getPhase() >= 2 ? 0.3 : 1.0, 0.2));
+    }
+
+    private boolean blinkNear(ServerLevel level, LivingEntity target, double minR, double maxR) {
+        for (int i = 0; i < 12; i++) {
+            double angle = random.nextDouble() * Math.PI * 2;
+            double r = minR + random.nextDouble() * (maxR - minR);
+            double x = target.getX() + Math.cos(angle) * r;
+            double z = target.getZ() + Math.sin(angle) * r;
+            double y = target.getY() + (getPhase() >= 2 ? 1.5 + random.nextDouble() * 2.0 : 0.0);
+            AABB box = getDimensions(getPose()).makeBoundingBox(x, y, z);
+            if (level.noCollision(this, box)) {
+                level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 60, 0.5, 1.2, 0.5, 0.6);
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 2.0F, 0.6F);
+                setPos(x, y, z);
+                setDeltaMovement(Vec3.ZERO);
+                level.sendParticles(ParticleTypes.PORTAL, x, y + 1.5, z, 60, 0.5, 1.2, 0.5, 0.6);
+                level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 2.0F, 0.6F);
+                faceTowards(target, 360.0F);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void tickVoidRescue(ServerLevel level) {
+        BlockPos home = arenaPos();
+        if (rescueTicks <= 0 && getY() < home.getY() - 10) {
+            rescueTicks = 60;
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_FLAP, SoundSource.HOSTILE, 3.0F, 0.8F);
+        }
+        if (rescueTicks > 0) {
+            rescueTicks--;
+            Vec3 goal = Vec3.atCenterOf(home).add(0, 5, 0);
+            Vec3 delta = goal.subtract(position());
+            setNoGravity(true);
+            fallDistance = 0;
+            setDeltaMovement(delta.normalize().scale(Math.min(1.4, 0.4 + delta.length() * 0.1)));
+            level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.0, getZ(), 12, 0.6, 0.6, 0.6, 0.3);
+            if (delta.length() < 2.5) {
+                rescueTicks = 0;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ attack selection
+
+    private void chooseAttack(ServerLevel level, LivingEntity target) {
+        double dist = distanceTo(target);
+        int phase = getPhase();
+        SovereignAction next;
+        if (blinkQueued) {
+            blinkQueued = false;
+            blinkCooldown = 100;
+            next = SovereignAction.BLINK;
+        } else if (phase >= 2 && kneelCooldown <= 0 && getHealth() < getMaxHealth() * 0.7F && random.nextFloat() < 0.3F) {
+            next = SovereignAction.KNEEL;
+        } else if (phase >= 2 && attacksSinceLaser >= 3 && random.nextFloat() < 0.6F) {
+            attacksSinceLaser = 0;
+            next = SovereignAction.LASER;
+        } else if (phase == 3 && dist > 7 && random.nextFloat() < 0.35F) {
+            next = random.nextBoolean() ? SovereignAction.CAST : SovereignAction.BREATH;
+        } else if (phase == 3 && dist < 6 && random.nextFloat() < 0.3F) {
+            next = SovereignAction.STOMP;
+        } else if (dist > 10) {
+            next = phase >= 2 ? SovereignAction.DIVE : (random.nextFloat() < 0.35F ? SovereignAction.BLINK : SovereignAction.LUNGE);
+        } else {
+            int roll = random.nextInt(phase >= 2 ? 5 : 4);
+            next = switch (roll) {
+                case 0 -> SovereignAction.SLASH_A;
+                case 1 -> SovereignAction.SLASH_B;
+                case 2 -> SovereignAction.CROSS;
+                case 3 -> phase >= 2 ? SovereignAction.DIVE : SovereignAction.LUNGE;
+                default -> SovereignAction.DIVE;
+            };
+        }
+        attacksSinceLaser++;
+        if (next == SovereignAction.KNEEL) {
+            shield = Config.BOSS_SHIELD_HEALTH.get().floatValue();
+        }
+        setAction(next);
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_STARE, SoundSource.HOSTILE, 2.5F, 0.5F + random.nextFloat() * 0.2F);
+    }
+
+    private void endAction() {
+        int base = switch (getPhase()) {
+            case 1 -> 22;
+            case 2 -> 14;
+            default -> 8;
+        };
+        cooldown = base + random.nextInt(8);
+        setAction(SovereignAction.NONE);
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private void tickAction(ServerLevel level, @Nullable LivingEntity target) {
+        actionTicks++;
+        int t = actionTicks;
+        switch (action) {
+            case SLASH_A, SLASH_B -> {
+                trackTarget(target, 18.0F);
+                stopMoving();
+                if (t == 8) {
+                    slashEffects(level, action == SovereignAction.SLASH_A ? 1 : 0);
+                    meleeHit(level, 7.5, action == SovereignAction.SLASH_A ? 55 : 80, 1.0, 1.4);
+                }
+                if (t >= action.length) endAction();
+            }
+            case CROSS -> {
+                trackTarget(target, 22.0F);
+                stopMoving();
+                if (t == 9 || t == 17) {
+                    slashEffects(level, t == 9 ? 1 : 0);
+                    meleeHit(level, 7.5, 70, 0.75, 1.1);
+                }
+                if (t >= action.length) endAction();
+            }
+            case LUNGE -> {
+                if (target != null && t < 6) {
+                    faceTowards(target, 40.0F);
+                }
+                if (t >= 5 && t <= 8) {
+                    Vec3 f = forward();
+                    setDeltaMovement(f.x * 1.7, getPhase() >= 2 ? 0.0 : getDeltaMovement().y, f.z * 1.7);
+                    level.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1.2, getZ(), 12, 0.3, 0.8, 0.3, 0.1);
+                }
+                if (t == 8) {
+                    slashEffects(level, 2);
+                    meleeHit(level, 6.5, 45, 1.15, 1.8);
+                }
+                if (t >= action.length) endAction();
+            }
+            case DIVE -> {
+                if (target != null && t < 10) {
+                    faceTowards(target, 40.0F);
+                    flyToward(new Vec3(target.getX(), target.getY() + 7.0, target.getZ()), 0.7);
+                } else if (target != null && t < 18) {
+                    Vec3 dir = target.position().add(0, 1, 0).subtract(position().add(0, 1.5, 0));
+                    setDeltaMovement(dir.normalize().scale(1.7));
+                    level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 14, 0.4, 0.8, 0.4, 0.2);
+                    if (t >= 12 && distanceTo(target) < 5.0) {
+                        slashEffects(level, 1);
+                        meleeHit(level, 7.0, 90, 1.3, 2.0);
+                        t = 99;
+                        actionTicks = 99;
+                    }
+                }
+                if (actionTicks >= action.length) {
+                    setDeltaMovement(getDeltaMovement().scale(0.2));
+                    endAction();
+                }
+            }
+            case PARRY -> {
+                stopMoving();
+                if (t == 4) {
+                    level.sendParticles(ParticleTypes.CRIT, getX(), getY() + 1.5, getZ(), 30, 1.0, 1.0, 1.0, 0.5);
+                    level.playSound(null, getX(), getY(), getZ(), SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.5F, 1.4F);
+                    if (parryAttacker != null && parryAttacker.isAlive() && distanceTo(parryAttacker) < 7.0) {
+                        hurtVictim(level, parryAttacker, 0.5, 2.0);
+                    }
+                    parryAttacker = null;
+                }
+                if (t >= action.length) {
+                    endAction();
+                    cooldown = 6;
+                }
+            }
+            case BLINK -> {
+                if (t == 3 && target != null) {
+                    blinkNear(level, target, 3.0, 5.0);
+                }
+                if (t >= action.length) {
+                    endAction();
+                    cooldown = 3;
+                }
+            }
+            case KNEEL -> tickKneel(level);
+            case STAGGER -> {
+                stopMoving();
+                if (t % 6 == 0) {
+                    level.sendParticles(ParticleTypes.CRIT, getX(), getY() + 2.0, getZ(), 12, 0.6, 0.8, 0.6, 0.2);
+                }
+                if (t >= action.length) endAction();
+            }
+            case LASER -> {
+                trackTarget(target, 8.0F);
+                if (getPhase() >= 2) {
+                    flyToward(arenaPos().above(7).getCenter(), 0.35);
+                }
+                if (t == 18) {
+                    scheduleLasers(level);
+                }
+                if (t % 3 == 0) {
+                    level.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 3.2, getZ(), 6, 0.4, 0.4, 0.4, 0.1);
+                }
+                if (t >= action.length) endAction();
+            }
+            case CAST -> {
+                trackTarget(target, 30.0F);
+                stopMoving();
+                if (t == 12) {
+                    launchFireballs(level);
+                }
+                if (t >= action.length) endAction();
+            }
+            case BREATH -> {
+                trackTarget(target, 6.0F);
+                stopMoving();
+                if (t >= 14 && t <= 42 && target != null) {
+                    breathTick(level, target, t);
+                }
+                if (t >= action.length) endAction();
+            }
+            case STOMP -> {
+                stopMoving();
+                if (t == 12) {
+                    stompWave(level);
+                }
+                if (t >= action.length) endAction();
+            }
+            case ROAR, SPAWN, DEATH, NONE -> {
+            }
+        }
+    }
+
+    private void trackTarget(@Nullable LivingEntity target, float step) {
+        if (target != null) {
+            faceTowards(target, step);
+        }
+    }
+
+    private void slashEffects(ServerLevel level, int style) {
+        Vec3 f = forward();
+        double cx = getX() + f.x * 3.2 * getScale();
+        double cy = getY() + 1.6 * getScale();
+        double cz = getZ() + f.z * 3.2 * getScale();
+        for (int i = -3; i <= 3; i++) {
+            double ox = -f.z * i * 0.9 * (style == 0 ? 1 : 0.5);
+            double oz = f.x * i * 0.9 * (style == 0 ? 1 : 0.5);
+            double oy = style == 1 ? i * 0.45 : (style == 2 ? 0 : -i * 0.25);
+            level.sendParticles(ParticleTypes.SWEEP_ATTACK, cx + ox, cy + oy, cz + oz, 1, 0, 0, 0, 0);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL, cx + ox, cy + oy, cz + oz, 6, 0.2, 0.2, 0.2, 0.05);
+        }
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 3.0F, 0.55F);
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_SCREAM, SoundSource.HOSTILE, 1.0F, 1.6F);
+    }
+
+    // ---- damage dealing
+
+    private boolean canHit(LivingEntity entity) {
+        return entity != this && entity.isAlive() && !(entity instanceof AbyssalSovereign)
+                && !(entity instanceof Player p && (p.isCreative() || p.isSpectator()));
+    }
+
+    private void meleeHit(ServerLevel level, double reach, double halfAngle, double mult, double knock) {
+        Vec3 f = forward();
+        double cos = Math.cos(Math.toRadians(halfAngle));
+        double scaled = reach * getScale();
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
+                getBoundingBox().inflate(scaled, 3.0, scaled), this::canHit)) {
+            Vec3 to = new Vec3(e.getX() - getX(), 0, e.getZ() - getZ());
+            double dist = to.length() - e.getBbWidth() * 0.5 - getBbWidth() * 0.5;
+            if (dist > scaled) continue;
+            if (to.lengthSqr() > 1.0E-4 && f.dot(to.normalize()) < cos) continue;
+            hurtVictim(level, e, mult, knock);
+        }
+    }
+
+    /** Half of the hit is normal mob damage (armor applies), half is magic damage that ignores armor. */
+    private void hurtVictim(ServerLevel level, LivingEntity victim, double mult, double knock) {
+        float base = (float) (Config.BOSS_DAMAGE.get() * phaseDamageMult() * mult);
+        victim.invulnerableTime = 0;
+        victim.hurtServer(level, damageSources().mobAttack(this), base * 0.5F);
+        victim.invulnerableTime = 0;
+        victim.hurtServer(level, damageSources().indirectMagic(this, this), base * 0.5F);
+        Vec3 dir = new Vec3(victim.getX() - getX(), 0, victim.getZ() - getZ());
+        dir = dir.lengthSqr() > 1.0E-4 ? dir.normalize() : forward();
+        victim.setDeltaMovement(dir.x * knock, 0.45 + knock * 0.12, dir.z * knock);
+        victim.hurtMarked = true;
+        applyEffects(victim);
+    }
+
+    /** On-hit effects; an enchanted chestplate protects from them. */
+    private void applyEffects(LivingEntity victim) {
+        if (!Config.BOSS_EFFECTS.get() || !victim.isAlive()) {
+            return;
+        }
+        ItemStack chest = victim.getItemBySlot(EquipmentSlot.CHEST);
+        if (!chest.isEmpty() && EnchantmentHelper.hasAnyEnchantments(chest)) {
+            return;
+        }
+        int phase = getPhase();
+        victim.addEffect(new MobEffectInstance(MobEffects.WITHER, 120 + phase * 40, phase));
+        victim.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 80 + phase * 20, 1));
+        if (phase >= 2) {
+            victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
+        }
+        if (phase >= 3) {
+            victim.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 160, 0));
+            victim.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 200, 1));
+        }
+    }
+
+    // ---- kneel / healing field
+
+    private void tickKneel(ServerLevel level) {
+        stopMoving();
+        setNoGravity(false);
+        int t = actionTicks;
+        double radius = 9.0;
+        if (t > 30) {
+            for (int i = 0; i < 14; i++) {
+                double a = random.nextDouble() * Math.PI * 2;
+                double r = radius * Math.sqrt(random.nextDouble());
+                level.sendParticles(ParticleTypes.END_ROD, getX() + Math.cos(a) * r, getY() + 0.1, getZ() + Math.sin(a) * r,
+                        0, 0, 0.12, 0, 1.0);
+            }
+            for (int i = 0; i < 24; i++) {
+                double a = i / 24.0 * Math.PI * 2;
+                level.sendParticles(ParticleTypes.WITCH, getX() + Math.cos(a) * radius, getY() + 0.2, getZ() + Math.sin(a) * radius,
+                        1, 0, 0.05, 0, 0.0);
+            }
+            // shield sphere
+            for (int i = 0; i < 10; i++) {
+                double a = random.nextDouble() * Math.PI * 2;
+                double b = random.nextDouble() * Math.PI - Math.PI / 2;
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        getX() + Math.cos(a) * Math.cos(b) * 2.2, getY() + 1.8 + Math.sin(b) * 2.2, getZ() + Math.sin(a) * Math.cos(b) * 2.2,
+                        0, 0, 0, 0, 0.0);
+            }
+            if (t % 10 == 0) {
+                heal(Config.BOSS_HEAL_PER_PULSE.get().floatValue());
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_AMBIENT, SoundSource.HOSTILE, 2.0F, 0.6F);
+            }
+        }
+        if (t >= action.length) {
+            kneelCooldown = 600;
+            shield = 0;
+            endAction();
+        }
+    }
+
+    // ---- sky lasers
+
+    private void scheduleLasers(ServerLevel level) {
+        List<Player> players = level.getEntitiesOfClass(Player.class, getBoundingBox().inflate(48.0), this::canHit);
+        for (Player p : players) {
+            Vec3 motion = p.getDeltaMovement();
+            strikes.add(new Strike(p.position().add(motion.x * 12, 0, motion.z * 12), 32));
+            for (int i = 0; i < 3; i++) {
+                double a = random.nextDouble() * Math.PI * 2;
+                double r = 2.0 + random.nextDouble() * 5.0;
+                strikes.add(new Strike(p.position().add(Math.cos(a) * r, 0, Math.sin(a) * r), 42 + i * 12));
+            }
+        }
+        Vec3 c = Vec3.atCenterOf(arenaPos());
+        for (int i = 0; i < 4; i++) {
+            strikes.add(new Strike(new Vec3(c.x + (random.nextDouble() - 0.5) * 24, c.y, c.z + (random.nextDouble() - 0.5) * 30), 30 + i * 8));
+        }
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 4.0F, 0.5F);
+    }
+
+    private void tickStrikes(ServerLevel level) {
+        for (int i = strikes.size() - 1; i >= 0; i--) {
+            Strike s = strikes.get(i);
+            s.delay--;
+            double groundY = groundAt(level, s.pos);
+            if (s.delay % 2 == 0) {
+                double progress = 1.0 - (double) s.delay / s.total;
+                for (int k = 0; k < 16; k++) {
+                    double a = k / 16.0 * Math.PI * 2;
+                    double r = 3.0 * (1.0 - progress * 0.3);
+                    level.sendParticles(ParticleTypes.REVERSE_PORTAL, s.pos.x + Math.cos(a) * r, groundY + 0.15, s.pos.z + Math.sin(a) * r,
+                            0, 0, 0.05, 0, 1.0);
+                }
+                level.sendParticles(ParticleTypes.WITCH, s.pos.x, groundY + 0.2, s.pos.z, 3, 1.2, 0.05, 1.2, 0.0);
+            }
+            if (s.delay <= 0) {
+                strikes.remove(i);
+                for (double y = groundY; y < groundY + 45; y += 0.7) {
+                    level.sendParticles(ParticleTypes.END_ROD, s.pos.x, y, s.pos.z, 2, 0.12, 0.0, 0.12, 0.0);
+                    level.sendParticles(ParticleTypes.PORTAL, s.pos.x, y, s.pos.z, 2, 0.4, 0.0, 0.4, 0.3);
+                }
+                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, s.pos.x, groundY + 0.5, s.pos.z, 1, 0, 0, 0, 0);
+                level.playSound(null, s.pos.x, groundY, s.pos.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 4.0F, 1.4F);
+                level.playSound(null, s.pos.x, groundY, s.pos.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 3.0F, 0.8F);
+                AABB zone = new AABB(s.pos.x - 3.2, groundY - 2, s.pos.z - 3.2, s.pos.x + 3.2, groundY + 6, s.pos.z + 3.2);
+                for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, zone, this::canHit)) {
+                    hurtVictim(level, e, 1.1, 0.8);
+                }
+            }
+        }
+    }
+
+    private double groundAt(ServerLevel level, Vec3 pos) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(Mth.floor(pos.x), Mth.floor(arenaPos().getY() + 8), Mth.floor(pos.z));
+        for (int i = 0; i < 30; i++) {
+            BlockState state = level.getBlockState(cursor);
+            if (!state.getCollisionShape(level, cursor).isEmpty()) {
+                return cursor.getY() + 1.0;
+            }
+            cursor.move(0, -1, 0);
+        }
+        return arenaPos().getY() + 1.0;
+    }
+
+    // ---- fireballs (phase 3)
+
+    private void launchFireballs(ServerLevel level) {
+        List<Player> players = level.getEntitiesOfClass(Player.class, getBoundingBox().inflate(50.0), this::canHit);
+        int count = 5 + random.nextInt(3);
+        Vec3 origin = position().add(0, 3.2 * getScale(), 0);
+        for (int i = 0; i < count; i++) {
+            double a = (i / (double) count) * Math.PI * 2 + random.nextDouble() * 0.4;
+            Vec3 vel = new Vec3(Math.cos(a) * 0.5, 0.35 + random.nextDouble() * 0.3, Math.sin(a) * 0.5);
+            fireballs.add(new Fireball(origin, vel));
+        }
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_SHOOT, SoundSource.HOSTILE, 4.0F, 0.8F);
+        if (players.isEmpty()) {
+            fireballs.clear();
+        }
+    }
+
+    private void tickFireballs(ServerLevel level) {
+        for (int i = fireballs.size() - 1; i >= 0; i--) {
+            Fireball b = fireballs.get(i);
+            b.life--;
+            Player nearest = level.getNearestPlayer(b.pos.x, b.pos.y, b.pos.z, 60.0, e -> e instanceof LivingEntity living && canHit(living));
+            if (nearest != null && b.life < 110) {
+                Vec3 toward = nearest.getEyePosition().subtract(b.pos).normalize().scale(1.05);
+                b.vel = b.vel.lerp(toward, 0.12);
+            }
+            b.pos = b.pos.add(b.vel);
+            level.sendParticles(ParticleTypes.PORTAL, b.pos.x, b.pos.y, b.pos.z, 8, 0.25, 0.25, 0.25, 0.3);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL, b.pos.x, b.pos.y, b.pos.z, 4, 0.15, 0.15, 0.15, 0.05);
+            level.sendParticles(ParticleTypes.WITCH, b.pos.x, b.pos.y, b.pos.z, 3, 0.2, 0.2, 0.2, 0.0);
+            BlockPos bp = BlockPos.containing(b.pos);
+            boolean hitBlock = b.life < 112 && !level.getBlockState(bp).getCollisionShape(level, bp).isEmpty();
+            boolean hitEntity = !level.getEntitiesOfClass(LivingEntity.class, new AABB(b.pos, b.pos).inflate(1.3), this::canHit).isEmpty();
+            if (hitBlock || hitEntity || b.life <= 0) {
+                fireballs.remove(i);
+                explodeFireball(level, b.pos);
+            }
+        }
+    }
+
+    private void explodeFireball(ServerLevel level, Vec3 pos) {
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, pos.x, pos.y, pos.z, 1, 0, 0, 0, 0);
+        level.sendParticles(ParticleTypes.PORTAL, pos.x, pos.y, pos.z, 80, 1.5, 1.5, 1.5, 0.9);
+        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 3.0F, 0.7F);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(pos, pos).inflate(4.5), this::canHit)) {
+            hurtVictim(level, e, 0.8, 1.2);
+        }
+        zones.add(new Zone(pos));
+    }
+
+    private void tickZones(ServerLevel level) {
+        for (int i = zones.size() - 1; i >= 0; i--) {
+            Zone z = zones.get(i);
+            z.ttl--;
+            if (z.ttl % 2 == 0) {
+                level.sendParticles(ParticleTypes.WITCH, z.pos.x, z.pos.y + 0.3, z.pos.z, 6, 1.8, 0.2, 1.8, 0.0);
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL, z.pos.x, z.pos.y + 0.3, z.pos.z, 4, 1.8, 0.4, 1.8, 0.05);
+            }
+            if (z.ttl % 20 == 0) {
+                for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(z.pos, z.pos).inflate(3.0, 2.0, 3.0), this::canHit)) {
+                    hurtVictim(level, e, 0.18, 0.2);
+                }
+            }
+            if (z.ttl <= 0) zones.remove(i);
+        }
+    }
+
+    // ---- breath / stomp (phase 3)
+
+    private void breathTick(ServerLevel level, LivingEntity target, int t) {
+        Vec3 mouth = position().add(forward().scale(2.2 * getScale())).add(0, 3.0 * getScale(), 0);
+        Vec3 dir = target.getEyePosition().subtract(mouth).normalize();
+        for (int i = 0; i < 10; i++) {
+            Vec3 spread = dir.add((random.nextDouble() - 0.5) * 0.22, (random.nextDouble() - 0.5) * 0.22, (random.nextDouble() - 0.5) * 0.22);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL, mouth.x, mouth.y, mouth.z, 0, spread.x, spread.y, spread.z, 1.1);
+            level.sendParticles(ParticleTypes.PORTAL, mouth.x, mouth.y, mouth.z, 0, spread.x, spread.y, spread.z, 1.4);
+        }
+        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, mouth.x, mouth.y, mouth.z, 0, dir.x, dir.y, dir.z, 0.9);
+        if (t % 3 == 0) {
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 2.5F, 0.8F);
+        }
+        if (t % 4 == 0) {
+            double range = 17.0;
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(range), this::canHit)) {
+                Vec3 to = e.getEyePosition().subtract(mouth);
+                double len = to.length();
+                if (len < range && len > 0.5 && dir.dot(to.normalize()) > Math.cos(Math.toRadians(26))) {
+                    e.igniteForSeconds(5.0F);
+                    hurtVictim(level, e, 0.3, 0.5);
+                }
+            }
+        }
+    }
+
+    private void stompWave(ServerLevel level) {
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 4.0F, 0.5F);
+        for (int ring = 1; ring <= 4; ring++) {
+            double r = ring * 3.0;
+            for (int i = 0; i < 36; i++) {
+                double a = i / 36.0 * Math.PI * 2;
+                level.sendParticles(ParticleTypes.LARGE_SMOKE, getX() + Math.cos(a) * r, getY() + 0.3, getZ() + Math.sin(a) * r,
+                        1, 0, 0.1, 0, 0.02);
+                level.sendParticles(ParticleTypes.PORTAL, getX() + Math.cos(a) * r, getY() + 0.5, getZ() + Math.sin(a) * r,
+                        2, 0.2, 0.3, 0.2, 0.2);
+            }
+        }
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(12.0, 3.0, 12.0), this::canHit)) {
+            if (e.getY() - getY() < 3.0) {
+                hurtVictim(level, e, 1.0, 2.2);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ spawn / phase transitions
+
+    private void tickSpawn(ServerLevel level) {
+        spawnTicks--;
+        stopMoving();
+        setNoGravity(false);
+        if (spawnTicks % 2 == 0) {
+            level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 30, 0.8, 1.6, 0.8, 0.9);
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 0.2, getZ(), 4, 1.0, 0.1, 1.0, 0.02);
+        }
+        if (spawnTicks == 30) {
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 5.0F, 0.6F);
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.5, getZ(), 2, 1, 1, 1, 0);
+        }
+        if (spawnTicks <= 0) {
+            setAction(SovereignAction.NONE);
+            cooldown = 30;
+        }
+    }
+
+    private void beginTransition() {
+        transitionTicks = SovereignAction.ROAR.length;
+        fireballs.clear();
+        strikes.clear();
+        shield = 0;
+        setAction(SovereignAction.ROAR);
+        if (level() instanceof ServerLevel level) {
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 6.0F, 0.5F);
+        }
+    }
+
+    private void tickTransition(ServerLevel level) {
+        transitionTicks--;
+        int t = SovereignAction.ROAR.length - transitionTicks;
+        stopMoving();
+        int nextPhase = getPhase() + 1;
+        // rise a little during the roar
+        if (t < 40) {
+            setNoGravity(true);
+            setDeltaMovement(0, 0.06, 0);
+        }
+        level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 40, 1.2, 1.8, 1.2, 1.0);
+        if (nextPhase == 3 && t % 4 == 0) {
+            getAttribute(Attributes.SCALE).setBaseValue(1.0 + 0.55 * t / 60.0);
+        }
+        if (t == 24) {
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 6.0F, 0.5F);
+            gust(level);
+            if (nextPhase == 2) {
+                startRoofDestruction(level);
+            }
+        }
+        if (transitionTicks <= 0) {
+            applyPhaseStats(nextPhase);
+            setHealth(getMaxHealth());
+            setAction(SovereignAction.NONE);
+            cooldown = 20;
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.5, getZ(), 3, 1, 1, 1, 0);
+        }
+    }
+
+    private void gust(ServerLevel level) {
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(30.0), this::canHit)) {
+            Vec3 dir = new Vec3(e.getX() - getX(), 0, e.getZ() - getZ());
+            dir = dir.lengthSqr() > 1.0E-4 ? dir.normalize() : new Vec3(1, 0, 0);
+            e.setDeltaMovement(dir.x * 2.2, 0.9, dir.z * 2.2);
+            e.hurtMarked = true;
+        }
+    }
+
+    // ---- roof destruction
+
+    private void startRoofDestruction(ServerLevel level) {
+        BlockPos c = arenaPos();
+        int limit = Config.BOSS_DEBRIS_LIMIT.get();
+        for (int y = c.getY() + ROOF_REL_Y; y <= c.getY() + ROOF_REL_Y + 18; y++) {
+            for (int x = c.getX() - 17; x <= c.getX() + 17; x++) {
+                for (int z = c.getZ() - 24; z <= c.getZ() + 24; z++) {
+                    if (roofQueue.size() >= limit) {
+                        return;
+                    }
+                    BlockPos pos = new BlockPos(x, y, z);
+                    BlockState state = level.getBlockState(pos);
+                    if (!state.isAir() && state.getDestroySpeed(level, pos) >= 0) {
+                        roofQueue.add(pos);
+                    }
+                }
+            }
+        }
+    }
+
+    private void tickDebris(ServerLevel level) {
+        if (roofQueue.isEmpty()) {
+            return;
+        }
+        Vec3 c = Vec3.atCenterOf(arenaPos());
+        for (int i = 0; i < 70 && !roofQueue.isEmpty(); i++) {
+            BlockPos pos = roofQueue.poll();
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir()) continue;
+            FallingBlockEntity block = FallingBlockEntity.fall(level, pos, state);
+            block.dropItem = false;
+            Vec3 out = new Vec3(pos.getX() + 0.5 - c.x, 0, pos.getZ() + 0.5 - c.z);
+            out = out.lengthSqr() > 0.01 ? out.normalize() : new Vec3(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);
+            double speed = 0.4 + random.nextDouble() * 0.9;
+            block.setDeltaMovement(out.x * speed + (random.nextDouble() - 0.5) * 0.4,
+                    0.5 + random.nextDouble() * 0.9, out.z * speed + (random.nextDouble() - 0.5) * 0.4);
+            block.hurtMarked = true;
+        }
+        if (random.nextInt(3) == 0) {
+            level.playSound(null, c.x, c.y + ROOF_REL_Y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 3.0F, 0.6F + random.nextFloat() * 0.4F);
+        }
+    }
+}

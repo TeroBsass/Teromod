@@ -29,5 +29,21 @@
   "item.teromod.enderite_helmet": "Эндеритовый шлем",
   "item.teromod.enderite_chestplate": "Эндеритовый нагрудник",
   "item.teromod.enderite_leggings": "Эндеритовые поножи",
-  "item.teromod.enderite_boots": "Эндеритовые ботинки"
+  "item.teromod.enderite_boots": "Эндеритовые ботинки",
+  "block.teromod.abyssal_bricks": "Бездонный кирпич",
+  "block.teromod.abyssal_pillar": "Бездонная колонна",
+  "block.teromod.dragon_altar": "Алтарь Бога-Дракона",
+  "item.teromod.abyssal_sigil": "Печать Бездны",
+  "item.teromod.abyssal_sigil.lore": "Пробуждает владыку дракона и тьмы",
+  "entity.teromod.abyssal_sovereign": "Владыка Бездны",
+  "gui.teromod.altar.title": "< АЛТАРЬ БЕЗДНЫ >",
+  "gui.teromod.altar.line1": "> СВЯЗЬ УСТАНОВЛЕНА...",
+  "gui.teromod.altar.line2": "> БОГ-ДРАКОН СПИТ ВНИЗУ",
+  "gui.teromod.altar.line3": "> ТЬМА ЖДЁТ СВОЕГО КОРОЛЯ",
+  "gui.teromod.altar.line4": "> ПОЛОЖИ ПЕЧАТЬ ДЛЯ ПРОБУЖДЕНИЯ",
+  "gui.teromod.altar.line5": "> ВНИМАНИЕ: ПУТИ НАЗАД НЕТ",
+  "message.teromod.altar_boss_exists": "Владыка уже пробуждён.",
+  "message.teromod.altar_busy": "Алтарь безмолвен. Что-то шевелится...",
+  "subtitle.teromod.summon": "Дракон и тьма — одно целое",
+  "title.teromod.summon": "ВЛАДЫКА БЕЗДНЫ"
 }

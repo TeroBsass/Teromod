@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "teromod:block/abyssal_pillar_top",
+    "side": "teromod:block/abyssal_pillar"
+  }
+}

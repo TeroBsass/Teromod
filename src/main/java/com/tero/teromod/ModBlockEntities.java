@@ -31,4 +31,11 @@ public final class ModBlockEntities {
                     false,
                     ModBlocks.BOOK_TABLE.get()
             ));
+
+    public static final Supplier<BlockEntityType<DragonAltarBlockEntity>> DRAGON_ALTAR =
+            BLOCK_ENTITIES.register("dragon_altar", () -> new BlockEntityType<>(
+                    DragonAltarBlockEntity::new,
+                    false,
+                    ModBlocks.DRAGON_ALTAR.get()
+            ));
 }

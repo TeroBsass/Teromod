@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "teromod:block/abyssal_pillar"
+    },
+    "axis=x": {
+      "model": "teromod:block/abyssal_pillar_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z": {
+      "model": "teromod:block/abyssal_pillar_horizontal",
+      "x": 90
+    }
+  }
+}
