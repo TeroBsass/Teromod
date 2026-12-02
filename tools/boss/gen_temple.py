@@ -29,7 +29,10 @@ ROOF = P('minecraft:polished_blackstone_bricks'); FRAME = P('minecraft:polished_
 PURPZ = P('minecraft:purpur_pillar', {'axis': 'z'})
 GLASS = P('minecraft:purple_stained_glass'); BLK = P('minecraft:black_stained_glass')
 P_TERRA = P('minecraft:purple_terracotta'); GRAY_TERRA = P('minecraft:gray_terracotta'); BLACK_TERRA = P('minecraft:black_terracotta')
-PURPLE_CARPET = P('minecraft:purple_carpet'); BLACK_CARPET = P('minecraft:black_carpet')
+MAG_TERRA = P('minecraft:magenta_terracotta'); CYAN_TERRA = P('minecraft:cyan_terracotta')
+MAG_GLASS = P('minecraft:magenta_stained_glass'); CYAN_GLASS = P('minecraft:cyan_stained_glass')
+GOLD = P('minecraft:gold_block'); SEA = P('minecraft:sea_lantern')
+PURPLE_CARPET = P('minecraft:purple_carpet'); MAG_CARPET = P('minecraft:magenta_carpet'); CYAN_CARPET = P('minecraft:cyan_carpet')
 ROD = P('minecraft:end_rod', {'facing': 'up'})
 CHAIN = P('minecraft:chain', {'axis': 'y', 'waterlogged': 'false'})
 LANT = P('minecraft:lantern', {'hanging': 'true', 'waterlogged': 'false'})
@@ -75,7 +78,7 @@ for z in range(6, SZ - 5, 6):
 for zc in (9, 15, 29, 35):
     for dz in (-1, 0, 1):
         for y in range(6, 12):
-            col = GLASS
+            col = CYAN_GLASS if dz == -1 else MAG_GLASS if dz == 1 else GLASS
             for x in (0, 1, SX - 2, SX - 1): put(x, y, zc + dz, col)
         for x in (0, 1, SX - 2, SX - 1): put(x, 12, zc, GLASS)
 # Dark-stone mullions frame each window and break up the brick walls.
@@ -91,9 +94,9 @@ for zc in (4, 20, 24, 40):
                 if abs(dz) == 2 or y in (6, 12):
                     material = FRAME
                 elif dz == 0 and y in (8, 9, 10):
-                    material = PUR if y == 9 else AM
+                    material = MAG_TERRA if y == 8 else GOLD if y == 9 else CYAN_TERRA
                 elif abs(dz) == 1 and y in (7, 11):
-                    material = GRAY_TERRA
+                    material = CYAN_TERRA if dz == -1 else MAG_TERRA
                 else:
                     material = BLACK_TERRA if (dz + y) % 2 else P_TERRA
                 put(wall_x, y, zc + dz, material)
@@ -111,6 +114,9 @@ for zc in (9, 15, 29, 35):
             for y in range(5, 13): put(wall_x, y, zc + dz, FRAME)
         for dz in (-1, 0, 1):
             put(wall_x, 5, zc + dz, PURP); put(wall_x, 12, zc + dz, PURP)
+        put(wall_x, 8, zc - 1, CYAN_TERRA)
+        put(wall_x, 8, zc + 1, MAG_TERRA)
+        put(wall_x, 9, zc, GOLD)
 # The south entrance receives a framed portal, twin stained-glass panels, and a stepped gable.
 for window_cx in (7, 25):
     for dx in range(-3, 4):
@@ -129,6 +135,10 @@ for x in range(CX - 2, CX + 3):
     put(x, 10, 0, AM if x == CX else FRAME)
     put(x, 11, 0, PUR if x == CX else PURP)
     put(x, 12, 0, GLASS if x == CX else BR)
+put(CX - 3, 10, 0, CYAN_TERRA)
+put(CX + 3, 10, 0, MAG_TERRA)
+put(CX - 2, 11, 0, GOLD)
+put(CX + 2, 11, 0, GOLD)
 # Contrasting corner pilasters break up the broad exterior brick elevations.
 for z in (0, SZ - 1):
     for x in (3, 4, SX - 5, SX - 4):
@@ -138,8 +148,8 @@ for z in (0, SZ - 1):
 # A restrained altar-side frieze adds detail across the nave.
 for x in range(4, SX - 4):
     if x not in (9, 23):
-        put(x, 12, 18, GRAY_TERRA if x % 2 else FRAME)
-        put(x, 12, 26, BLACK_TERRA if x % 2 else FRAME)
+        put(x, 12, 18, CYAN_TERRA if x % 3 == 0 else MAG_TERRA if x % 3 == 1 else GOLD)
+        put(x, 12, 26, MAG_TERRA if x % 3 == 0 else CYAN_TERRA if x % 3 == 1 else GOLD)
 for x in (8, 24):
     for y in range(7, 13):
         put(x, y, 18, PURP); put(x, y, 26, PURP)
@@ -208,11 +218,18 @@ for z in (33, 35, 37, 39):
 for z in range(2, SZ - 2):
     if math.hypot(CX - CX, z - CZ) > 8:
         for x in (CX - 1, CX, CX + 1):
-            put(x, FLOOR + 1, z, PURPLE_CARPET if x == CX else BLACK_CARPET)
+            if x == CX:
+                put(x, FLOOR + 1, z, PURPLE_CARPET)
+            else:
+                put(x, FLOOR + 1, z, MAG_CARPET if x == CX - 1 else CYAN_CARPET)
 # 11. altar + candles + amethyst + braziers
 put(CX, FLOOR + 1, CZ, ALTAR)
 for dx, dz in ((4, 4), (-4, 4), (4, -4), (-4, -4)):
     put(CX + dx, FLOOR + 1, CZ + dz, CANDLE)
+put(CX - 4, FLOOR + 1, CZ - 4, CLUS)
+put(CX + 4, FLOOR + 1, CZ + 4, CLUS)
+put(CX - 4, FLOOR + 1, CZ + 4, SEA)
+put(CX + 4, FLOOR + 1, CZ - 4, SEA)
 for dx, dz in ((5, 0), (-5, 0), (0, 5), (0, -5)):
     put(CX + dx, FLOOR + 1, CZ + dz, CRY)
 for dx, dz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
@@ -232,6 +249,8 @@ for (x, z, r) in ((0, 0, 12), (SX - 2, 0, 4), (0, SZ - 2, 12), (SX - 2, SZ - 2, 
                 if dx == 1 and dz == 1 and y in (15, 17): material = PUR
                 if dx == 1 and dz == 1 and y == 16: material = AM
                 put(x + dx, y, z + dz, material)
+        put(x, 16, z + 1, GOLD)
+        put(x + 1, 16, z, CYAN_TERRA)
     put(x, 20, z, head(r)); put(x + 1, 20, z + 1, CLUS)
 
 palette = []
