@@ -27,7 +27,8 @@ public class DragonAltarScreen extends AbstractContainerScreen<DragonAltarMenu> 
     @Override
     public void extractBackground(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, this.leftPos, this.topPos, 0, 0,
-                this.imageWidth, this.imageHeight, 256, 256, 256, 256);
+                this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight,
+                this.imageWidth, this.imageHeight);
 
         long now = System.currentTimeMillis();
         long elapsed = now - openedAt;

@@ -97,6 +97,44 @@ for zc in (4, 20, 24, 40):
                 else:
                     material = C_TERRA if (dz + y) % 2 else P_TERRA
                 put(wall_x, y, zc + dz, material)
+# Give the exterior nave walls the same ceremonial treatment as the interior.
+for zc in (4, 20, 24, 40):
+    for wall_x in (0, SX - 1):
+        for y in range(5, 14):
+            put(wall_x, y, zc, PURP if y in (5, 13) else QPIL)
+        put(wall_x, 6, zc - 1, GOLD); put(wall_x, 6, zc + 1, GOLD)
+        put(wall_x, 12, zc - 1, AM); put(wall_x, 12, zc + 1, AM)
+# Calcite surrounds and colored mullions turn the side windows into visible stained-glass features.
+for zc in (9, 15, 29, 35):
+    for wall_x in (0, SX - 1):
+        for dz in (-2, 2):
+            for y in range(5, 13): put(wall_x, y, zc + dz, CALC)
+        for dz in (-1, 0, 1):
+            put(wall_x, 5, zc + dz, PURP); put(wall_x, 12, zc + dz, PURP)
+# The south entrance receives a framed portal, twin stained-glass panels, and a stepped gable.
+for window_cx in (7, 25):
+    for dx in range(-3, 4):
+        for y in range(6, 12):
+            material = CYAN if dx == 0 or y == 9 else MAG if (dx + y) % 2 else GLASS
+            for z in (0, 1): put(window_cx + dx, y, z, material)
+    for x in (window_cx - 4, window_cx + 4):
+        for y in range(5, 13): put(x, y, 0, QPIL)
+        put(x, 13, 0, GOLD)
+    for x in range(window_cx - 3, window_cx + 4):
+        put(x, 5, 0, CALC); put(x, 12, 0, CALC)
+for x in (12, 13, 19, 20):
+    for y in range(4, 11): put(x, y, 0, QPIL if x in (12, 20) else PURP)
+    put(x, 11, 0, GOLD)
+for x in range(CX - 2, CX + 3):
+    put(x, 10, 0, AM if x == CX else CALC)
+    put(x, 11, 0, GOLD if x == CX else PURP)
+    put(x, 12, 0, MAG if x == CX else BR)
+# Contrasting corner pilasters break up the broad exterior brick elevations.
+for z in (0, SZ - 1):
+    for x in (3, 4, SX - 5, SX - 4):
+        for y in range(4, 14):
+            put(x, y, z, PURP if y in (4, 13) else QPIL)
+        put(x, 14, z, GOLD)
 # A bright altar-side frieze adds color across the full width of the nave.
 for x in range(4, SX - 4):
     if x not in (9, 23):
@@ -133,6 +171,21 @@ for k in range(0, 9):
     for x in range(2 * k, SX - 2 * k):
         for z in (0, 1, SZ - 2, SZ - 1):
             if put is not None: put(x, y, z, BR)
+# Color the outer roof ribs and gable faces so the silhouette reads as a temple, not a brick mound.
+for z in range(2, SZ - 2):
+    for x in (2, 3, SX - 4, SX - 3):
+        put(x, 14, z, PURP if z % 4 else CRY)
+for k in range(0, 9):
+    y = 14 + k
+    left, right = 2 * k, SX - 1 - 2 * k
+    for z in (0, 1, SZ - 2, SZ - 1):
+        put(left, y, z, PURP if k % 2 == 0 else BR)
+        put(right, y, z, PURP if k % 2 == 0 else BR)
+    if k <= 6:
+        for z in (0, 1, SZ - 2, SZ - 1):
+            put(CX, y, z, GOLD if k % 2 == 0 else AM)
+for z in range(2, SZ - 2):
+    put(CX, 22, z, CRY if z % 4 else AM)
 # keep the gable dragon-eye and door openings clear of roof (they are below y=14) - nothing to do
 # 8. bright nave columns, colored capitals and suspended lights
 for z in (6, 12, 32, 38):

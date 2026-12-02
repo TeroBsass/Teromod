@@ -80,34 +80,34 @@ def altar_base():
     return im
 
 def sigil():
-    im = Image.new('RGBA', (16, 16), (0, 0, 0, 255)); d = im.load()
-    # TL: crystal
-    for y in range(8):
-        for x in range(8):
-            t = (x + y) / 14
-            c = (int(90 + 100 * t), int(30 + 40 * t), int(170 + 70 * t))
-            if (x - y) % 5 == 0: c = (230, 190, 255)
-            d[x, y] = c + (255,)
-    # TR: obsidian with veins
-    for y in range(8):
-        for x in range(8, 16):
-            d[x, y] = sh((24, 16, 38), 0.8 + random.random() * 0.5)
-    for (x, y) in [(9, 1), (10, 2), (10, 3), (12, 4), (13, 4), (14, 6), (11, 6)]: d[x, y] = (170, 80, 240, 255)
-    # BL: lavender metal
-    for y in range(8, 16):
-        for x in range(8):
-            d[x, y] = sh((170, 150, 210), 0.8 + 0.3 * ((x + y) % 3) / 2)
-    # BR: dragon eye
-    for y in range(8, 16):
-        for x in range(8, 16):
-            dist = math.hypot(x - 11.5, y - 11.5)
-            d[x, y] = (255, int(60 + 80 * max(0, 1 - dist / 5)), 200, 255) if dist < 4.5 else (60, 10, 90, 255)
-    for y in range(9, 15): d[11, y] = d[12, y] = (8, 0, 14, 255)
+    im = Image.new('RGBA', (32, 32), (0, 0, 0, 0)); dr = ImageDraw.Draw(im)
+    gold = (195, 154, 83, 255)
+    pale_gold = (235, 206, 145, 255)
+    violet = (108, 72, 143, 255)
+    deep = (24, 15, 34, 255)
+    crimson = (119, 34, 62, 255)
+    dr.ellipse([2, 2, 29, 29], fill=deep, outline=gold, width=2)
+    dr.ellipse([5, 5, 26, 26], outline=violet, width=1)
+    dr.ellipse([8, 8, 23, 23], outline=gold, width=1)
+    for angle in range(0, 360, 45):
+        a = math.radians(angle)
+        x0, y0 = 16 + round(11 * math.cos(a)), 16 + round(11 * math.sin(a))
+        x1, y1 = 16 + round(13 * math.cos(a)), 16 + round(13 * math.sin(a))
+        dr.line([x0, y0, x1, y1], fill=pale_gold if angle % 90 == 0 else violet)
+    dr.polygon([(16, 8), (19, 13), (24, 16), (19, 19), (16, 24),
+                (13, 19), (8, 16), (13, 13)], fill=crimson, outline=gold)
+    dr.polygon([(16, 11), (20, 16), (16, 21), (12, 16)],
+               fill=(62, 27, 69, 255), outline=pale_gold)
+    dr.polygon([(16, 12), (18, 16), (16, 19), (14, 16)],
+               fill=(177, 69, 93, 255))
+    dr.point((15, 14), fill=(255, 195, 147, 255))
+    for x, y in ((16, 4), (27, 16), (16, 27), (4, 16)):
+        dr.point((x, y), fill=pale_gold)
     return im
 
 def gui():
     W, H = 220, 244
-    im = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); dr = ImageDraw.Draw(im)
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dr = ImageDraw.Draw(im)
     BG = (12, 7, 26, 255); EDGE = (135, 76, 205, 255); BRIGHT = (224, 126, 255, 255)
     DIM = (69, 39, 108, 255); CYAN = (85, 220, 238, 255); GOLD = (226, 179, 93, 255)
     dr.rectangle([0, 0, W - 1, H - 1], fill=BG, outline=EDGE, width=2)
@@ -118,16 +118,21 @@ def gui():
             dr.line([x, y, x, y + sy * 7], fill=BRIGHT)
         for y in range(24, 138, 9):
             dr.point([x, y], fill=CYAN if y % 3 == 0 else DIM)
-    # The vanilla container renderer draws the interactive slots; keep their wells clear here.
     dr.line([11, 23, W - 12, 23], fill=EDGE)
     dr.rectangle([11, 28, W - 12, 91], fill=(7, 5, 20, 255), outline=BRIGHT)
     dr.rectangle([14, 31, W - 15, 88], outline=DIM)
     for y in range(34, 87, 4):
         dr.line([16, y, W - 17, y], fill=(29, 18, 47, 255))
+    # Slot wells are part of the background; the container screen only draws their contents.
+    slot_edge = (7, 4, 17, 255)
+    slot_fill = (22, 14, 35, 255)
+    slot_light = (79, 56, 103, 255)
+    slot_shadow = (37, 25, 52, 255)
     cx, cy = 110, 120
     for radius, color in ((25, DIM), (22, EDGE), (19, (30, 17, 50, 255)), (17, DIM)):
         dr.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], outline=color)
     dr.ellipse([cx - 13, cy - 13, cx + 13, cy + 13], outline=BRIGHT)
+    dr.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=slot_fill, outline=slot_light)
     for angle in range(0, 360, 45):
         x0 = cx + int(21 * math.cos(math.radians(angle)))
         y0 = cy + int(21 * math.sin(math.radians(angle)))
@@ -137,6 +142,15 @@ def gui():
     dr.line([11, 145, W - 12, 145], fill=EDGE)
     dr.line([11, 151, W - 12, 151], fill=DIM)
     dr.rectangle([14, 154, W - 15, 234], fill=(14, 9, 30, 255), outline=DIM)
+    for y in (158, 176, 194, 216):
+        for column in range(9):
+            x = 30 + column * 18
+            dr.rectangle([x - 1, y - 1, x + 16, y + 16], fill=slot_edge)
+            dr.rectangle([x, y, x + 15, y + 15], fill=slot_fill)
+            dr.line([x, y, x + 15, y], fill=slot_light)
+            dr.line([x, y, x, y + 15], fill=slot_light)
+            dr.line([x, y + 15, x + 15, y + 15], fill=slot_shadow)
+            dr.line([x + 15, y, x + 15, y + 15], fill=slot_shadow)
     dr.line([17, 238, W - 18, 238], fill=EDGE)
     for x in range(23, W - 22, 8):
         dr.point([x, 238], fill=GOLD if x % 4 == 3 else BRIGHT)
