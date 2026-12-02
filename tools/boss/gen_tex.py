@@ -8,10 +8,11 @@ SIZE=256
 rng=random.Random(7)
 def mix(a,b,t): return tuple(int(a[i]*(1-t)+b[i]*t) for i in range(3))
 def clamp(c): return tuple(max(0,min(255,v)) for v in c)
-PAL=dict(plate=(43,37,48),plate_hi=(87,74,91),plate_lo=(22,19,29),glow=(88,34,52),glow2=(134,75,73),
- fur_a=(102,94,105),fur_b=(79,71,86),fur_c=(56,48,68),fur_d=(31,27,42),skin=(24,18,29),skin_s=(72,34,46),
- bone=(121,101,83),bone_lo=(67,49,42),gold=(112,83,47),gold_lo=(55,42,29),blade=(39,40,47),blade_lo=(12,13,18),
- crimson=(82,28,40),crimson_hi=(126,48,54),muted_violet=(72,46,74),ruby=(135,66,55))
+PAL=dict(plate=(42,35,52),plate_hi=(112,78,139),plate_lo=(24,20,34),glow=(118,57,170),glow2=(175,116,205),
+ fur_a=(92,82,112),fur_b=(69,58,88),fur_c=(48,40,66),fur_d=(28,24,40),skin=(24,18,29),skin_s=(58,35,74),
+ bone=(98,83,115),bone_lo=(48,40,66),gold=(101,69,128),gold_lo=(56,43,77),blade=(69,65,82),blade_lo=(18,17,29),
+ violet=(70,42,104),violet_hi=(145,91,190),violet_lo=(42,28,68),crimson=(70,42,104),crimson_hi=(145,91,190),
+ muted_violet=(92,58,126),ruby=(145,91,190))
 def pack():
     items=[]
     for name,par,piv,rot,cubes in P:
@@ -52,14 +53,14 @@ def paint(style,flag,fname,x,y,w,h):
         if x in (1,w-2) and y in (1,h-2): c=PAL['gold']
         if flag=='chest' and fname=='front':
             cx=w/2
-            if x in (1,w-2) and 2<y<h-2: c=PAL['gold']
-            if y in (2,h-3) and 1<x<w-2: c=PAL['gold']
-            if abs(x-cx)<1.2 and 3<y<h-3: c=PAL['crimson']; g=None
+            if x in (1,w-2) and 2<y<h-2: c=PAL['violet_hi']
+            if y in (2,h-3) and 1<x<w-2: c=PAL['violet_hi']
+            if abs(x-cx)<1.2 and 3<y<h-3: c=PAL['violet']; g=None
             diamond=abs(x-cx)+abs(y-(h*0.56))*0.55
             if diamond<2.2:
-                c=PAL['gold'] if diamond>1.25 else PAL['muted_violet'] if diamond>0.6 else PAL['ruby']
-            if y in (h//2-2,h//2+2) and abs(x-cx)<=3: c=PAL['gold']
-            if y in (3,h-4) and x in (2,w-3): c=PAL['ruby']
+                c=PAL['violet_hi'] if diamond>1.25 else PAL['violet_lo'] if diamond>0.6 else PAL['violet_hi']
+            if y in (h//2-2,h//2+2) and abs(x-cx)<=3: c=PAL['violet_hi']
+            if y in (3,h-4) and x in (2,w-3): c=PAL['violet_hi']
         if flag=='pauldron' and fname=='front':
             if edge or y in (1,h-2): c=PAL['gold']
             if abs(x-w/2)<1.1 and y in (1,2): c=PAL['crimson_hi']
@@ -68,8 +69,17 @@ def paint(style,flag,fname,x,y,w,h):
             if edge: c=PAL['gold']
             if x in (w//2, (w-1)//2) and y in (1, h//2): c=PAL['ruby']
         if flag=='cheek' and fname=='front':
-            if edge: c=PAL['gold_lo']
-            if y==1 and x==w//2: c=PAL['ruby']
+            if edge: c=PAL['violet_lo']
+            if y==1 and x==w//2: c=PAL['violet_hi']
+        if flag=='shin_guard' and fname=='front':
+            if y in (0,h-1) or edge: c=PAL['violet_hi']
+            if abs(x-w/2)<1.4: c=PAL['violet_lo']
+        if flag=='knee' and fname=='back':
+            c=PAL['violet_lo']
+        if flag=='knee' and fname=='front':
+            if edge: c=PAL['violet_hi']
+            if y in (0,h//2,h-1): c=PAL['violet_lo']
+            if abs(x-w/2)<1.2 and y>0: c=PAL['violet_hi']
         if flag=='nose' and fname=='front':
             if x==w//2: c=PAL['gold']
             if y==h-2: c=PAL['crimson']
@@ -138,9 +148,10 @@ def paint(style,flag,fname,x,y,w,h):
     if style=='blade':
         c=mix(PAL['blade'],PAL['blade_lo'],0.0)
         if fname in('front','back') and x==w//2: c=PAL['blade_lo']
-        if edge: c=(74,70,78); g=None
-        if fname in ('front','back') and y==1 and x==w//2: c=(112,105,109)
-        if flag=='tip' and y==h-1: c=(87,82,91)
+        if edge: c=PAL['violet_lo']; g=PAL['violet_lo']
+        if fname in ('front','back') and y==1 and x==w//2: c=PAL['violet_hi']
+        if fname in ('front','back') and 1<y<h-1 and abs(x-w/2)<0.8: c=mix(PAL['blade'],PAL['violet'],0.22)
+        if flag=='tip' and y==h-1: c=PAL['violet_hi']
         return c,g
     if style=='wing':
         c=mix((26,16,46),(52,30,88),t)
