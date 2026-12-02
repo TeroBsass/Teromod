@@ -32,8 +32,10 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 @EventBusSubscriber(modid = TeroMod.MODID)
 public class RailBoostHandler {
     /** Speed of a cart on a level 2 / level 3 rail, as a multiple of its vanilla speed. */
-    public static final double LEVEL_2_SPEED = 1.6;
-    public static final double LEVEL_3_SPEED = 2.2;
+    public static final double LEVEL_2_SPEED = 2.6;
+    public static final double LEVEL_3_SPEED = 4.0;
+    /** The extra distance added per tick is never longer than this (blocks), so a cart cannot skip over rails. */
+    public static final double MAX_EXTRA_STEP = 1.2;
 
     /** 1 for the vanilla powered rail, 2 or 3 for ours, 0 for anything else. */
     public static int railLevel(BlockState state) {
@@ -57,7 +59,12 @@ public class RailBoostHandler {
             return; // standing or crawling: nothing to speed up
         }
         // The cart itself is capped at the vanilla top speed, so the extra distance is added on top of it.
-        cart.move(MoverType.SELF, motion.scale(rail.getRailSpeed() - 1.0));
+        Vec3 extra = motion.scale(rail.getRailSpeed() - 1.0);
+        double length = extra.length();
+        if (length > MAX_EXTRA_STEP) {
+            extra = extra.scale(MAX_EXTRA_STEP / length);
+        }
+        cart.move(MoverType.SELF, extra);
     }
 
     @SubscribeEvent
