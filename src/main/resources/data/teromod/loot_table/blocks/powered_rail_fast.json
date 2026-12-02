@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:powered_rail"
+          "name": "teromod:powered_rail_fast"
         }
       ],
       "conditions": [

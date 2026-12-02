@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "teromod:player_detector_rail",
+    "teromod:powered_rail_fast",
+    "teromod:powered_rail_turbo",
     "teromod:ender_dispenser",
     "teromod:stopper",
     "teromod:rail_creator",
