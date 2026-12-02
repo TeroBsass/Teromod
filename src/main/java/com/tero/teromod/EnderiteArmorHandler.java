@@ -48,13 +48,10 @@ public class EnderiteArmorHandler {
                 && wears(e, EquipmentSlot.FEET, ModItems.ENDERITE_BOOTS.get());
     }
 
-    /**
-     * Full set: the thrown pearl is not used up. The item is shrunk right after the projectile is spawned,
-     * so the held stack gets one extra pearl here and the shrink leaves the count unchanged.
-     */
+    /** Restore the pearl whether vanilla consumes it immediately before or after adding the projectile. */
     @SubscribeEvent
     public static void onPearlThrown(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || event.loadedFromDisk()
+        if (!(event.getLevel() instanceof ServerLevel serverLevel) || event.loadedFromDisk()
                 || !(event.getEntity() instanceof ThrownEnderpearl pearl)
                 || !(pearl.getOwner() instanceof ServerPlayer player)
                 || player.hasInfiniteMaterials() || !fullSet(player)) {
@@ -66,6 +63,10 @@ public class EnderiteArmorHandler {
                 held.grow(1);
                 return;
             }
+        }
+        ItemStack restored = new ItemStack(Items.ENDER_PEARL);
+        if (!player.getInventory().add(restored)) {
+            player.spawnAtLocation(serverLevel, restored);
         }
     }
 

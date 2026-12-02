@@ -1,14 +1,16 @@
 import math, random, sys
+from pathlib import Path
 from PIL import Image
-sys.path.insert(0,'.')
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_spec import P
 SIZE=256
 rng=random.Random(7)
 def mix(a,b,t): return tuple(int(a[i]*(1-t)+b[i]*t) for i in range(3))
 def clamp(c): return tuple(max(0,min(255,v)) for v in c)
-PAL=dict(plate=(40,30,64),plate_hi=(92,64,150),plate_lo=(20,14,34),glow=(236,110,255),glow2=(255,200,255),
- fur_a=(228,218,248),fur_b=(168,148,214),fur_c=(104,84,160),fur_d=(54,40,96),skin=(14,10,22),skin_s=(52,26,92),
- bone=(216,206,232),bone_lo=(120,104,150),gold=(196,160,86),gold_lo=(110,84,40),blade=(206,212,236),blade_lo=(120,130,170))
+PAL=dict(plate=(54,44,86),plate_hi=(142,112,208),plate_lo=(26,19,48),glow=(215,102,255),glow2=(255,188,255),
+ fur_a=(228,218,248),fur_b=(178,158,224),fur_c=(120,94,184),fur_d=(66,48,116),skin=(24,14,38),skin_s=(82,42,128),
+ bone=(224,218,242),bone_lo=(134,116,174),gold=(226,184,96),gold_lo=(126,88,44),blade=(228,232,248),blade_lo=(126,146,194))
 def pack():
     items=[]
     for name,par,piv,rot,cubes in P:
@@ -120,9 +122,9 @@ for name,par,piv,rot,cubes in P:
         face(u+di,v+di,wi,hi,'front',style,flag)
         face(u+di+wi,v+di,di,hi,'left',style,flag)
         face(u+2*di+wi,v+di,wi,hi,'back',style,flag)
-OUT='/home/claude/teromod/src/main/resources/assets/teromod/textures/entity/'
-import os; os.makedirs(OUT,exist_ok=True)
-col.save(OUT+'abyssal_sovereign.png'); glow.save(OUT+'abyssal_sovereign_glow.png')
+OUT=ROOT/'src'/'main'/'resources'/'assets'/'teromod'/'textures'/'entity'
+OUT.mkdir(parents=True,exist_ok=True)
+col.save(OUT/'abyssal_sovereign.png'); glow.save(OUT/'abyssal_sovereign_glow.png')
 # Java layer
 lines=[]
 for name,par,piv,rot,cubes in P:
@@ -160,6 +162,7 @@ public final class SovereignLayer {
     }}
 }}
 '''
-os.makedirs('/home/claude/teromod/src/main/java/com/tero/teromod/boss',exist_ok=True)
-open('/home/claude/teromod/src/main/java/com/tero/teromod/boss/SovereignLayer.java','w').write(java)
+LAYER=ROOT/'src'/'main'/'java'/'com'/'tero'/'teromod'/'boss'
+LAYER.mkdir(parents=True,exist_ok=True)
+(LAYER/'SovereignLayer.java').write_text(java,encoding='utf-8')
 print('parts',len(P),'ok')
