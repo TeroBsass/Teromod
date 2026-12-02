@@ -28,7 +28,7 @@ public class DragonAltarMenu extends AbstractContainerMenu {
         super(ModMenus.DRAGON_ALTAR.get(), id);
         this.pos = pos;
         this.playerRef = inventory.player;
-        addSlot(new Slot(container, 0, 80, 108) {
+        addSlot(new Slot(container, 0, 80, 102) {
             @Override
             public boolean mayPlace(@NonNull ItemStack stack) {
                 return stack.is(ModItems.ABYSSAL_SIGIL.get());
@@ -59,16 +59,14 @@ public class DragonAltarMenu extends AbstractContainerMenu {
             return;
         }
         triggered = true;
+        ItemStack sigil = container.removeItem(0, 1);
         if (player.level().getBlockEntity(pos) instanceof DragonAltarBlockEntity altar && altar.beginSummon(player)) {
-            container.setItem(0, ItemStack.EMPTY);
             player.closeContainer();
         } else {
             triggered = false;
-            {
-                ItemStack returned = container.removeItemNoUpdate(0);
-                if (!returned.isEmpty() && !player.getInventory().add(returned) && player.level() instanceof net.minecraft.server.level.ServerLevel serverlevel)  {
-                    player.spawnAtLocation(serverlevel, returned);
-                }
+            if (!sigil.isEmpty() && !player.getInventory().add(sigil)
+                    && player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                player.spawnAtLocation(serverLevel, sigil);
             }
         }
     }

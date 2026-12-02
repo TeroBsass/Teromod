@@ -25,11 +25,12 @@ AIR = P('minecraft:air')
 BR = P('teromod:abyssal_bricks'); PIL = P('teromod:abyssal_pillar', {'axis': 'y'}); PILX = P('teromod:abyssal_pillar', {'axis': 'x'})
 OBS = P('minecraft:obsidian'); CRY = P('minecraft:crying_obsidian'); AM = P('minecraft:amethyst_block')
 PUR = P('minecraft:purpur_block'); PURP = P('minecraft:purpur_pillar', {'axis': 'y'})
-GLASS = P('minecraft:purple_stained_glass'); MAG = P('minecraft:magenta_stained_glass'); BLK = P('minecraft:black_stained_glass')
-CARPET = P('minecraft:purple_carpet'); BCARPET = P('minecraft:black_carpet')
+CALC = P('minecraft:calcite'); SEA = P('minecraft:sea_lantern')
+GLASS = P('minecraft:purple_stained_glass'); MAG = P('minecraft:magenta_stained_glass'); CYAN = P('minecraft:cyan_stained_glass'); BLK = P('minecraft:black_stained_glass')
+MCARPET = P('minecraft:magenta_carpet'); CCARPET = P('minecraft:cyan_carpet')
 ROD = P('minecraft:end_rod', {'facing': 'up'})
 CHAIN = P('minecraft:chain', {'axis': 'y', 'waterlogged': 'false'})
-LANT = P('minecraft:soul_lantern', {'hanging': 'true', 'waterlogged': 'false'})
+LANT = P('minecraft:lantern', {'hanging': 'true', 'waterlogged': 'false'})
 CANDLE = P('minecraft:purple_candle', {'candles': '4', 'lit': 'true', 'waterlogged': 'false'})
 CLUS = P('minecraft:amethyst_cluster', {'facing': 'up', 'waterlogged': 'false'})
 ALTAR = P('teromod:dragon_altar', {'active': 'false'})
@@ -49,8 +50,8 @@ for x in range(SX):
 for x in range(SX):
     for z in range(SZ):
         d = math.hypot(x - CX, z - CZ)
-        if d <= 7.5 and d > 6.5: put(x, FLOOR, z, CRY)
-        elif d <= 6.5 and d > 4.5: put(x, FLOOR, z, PUR if (x + z) % 2 else OBS)
+        if d <= 7.5 and d > 6.5: put(x, FLOOR, z, CALC if (x + z) % 2 else CRY)
+        elif d <= 6.5 and d > 4.5: put(x, FLOOR, z, PUR if (x + z) % 2 else AM)
         elif d <= 4.5: put(x, FLOOR, z, AM if d > 3.5 else OBS)
 for z in range(3, SZ - 3):
     if math.hypot(CX - CX, z - CZ) > 7.5:
@@ -67,13 +68,18 @@ for z in range(6, SZ - 5, 6):
     for y in range(FLOOR + 1, 14):
         put(2, y, z, PIL); put(SX - 3, y, z, PIL)
     put(2, 14, z, CRY); put(SX - 3, 14, z, CRY)
-# 4. windows (stained glass) in the long walls
+# 4. jewel-toned stained glass windows in the long walls
 for zc in (9, 15, 29, 35):
     for dz in (-1, 0, 1):
         for y in range(6, 12):
-            col = MAG if y in (8, 9) else GLASS
+            col = CYAN if dz == 0 and y in (8, 9) else MAG if y in (8, 9) else GLASS
             for x in (0, 1, SX - 2, SX - 1): put(x, y, zc + dz, col)
-        for x in (0, 1, SX - 2, SX - 1): put(x, 12, zc, GLASS)
+        for x in (0, 1, SX - 2, SX - 1): put(x, 12, zc, CYAN)
+# bright interior mullions frame each window and break up the dark brick walls
+for zc in (9, 15, 29, 35):
+    for y in range(5, 13):
+        put(2, y, zc - 2, CALC); put(2, y, zc + 2, CALC)
+        put(SX - 3, y, zc - 2, CALC); put(SX - 3, y, zc + 2, CALC)
 # 5. main door in the south gable (z=0,1)
 for x in range(CX - 2, CX + 3):
     for y in range(FLOOR + 1, FLOOR + 7):
@@ -81,7 +87,7 @@ for x in range(CX - 2, CX + 3):
         if not arch:
             for z in (0, 1): put(x, y, z, AIR)
 for y in range(FLOOR + 1, FLOOR + 8):
-    put(CX - 3, y, 0, PIL); put(CX + 3, y, 0, PIL)
+    put(CX - 3, y, 0, CALC); put(CX + 3, y, 0, CALC)
 put(CX - 3, FLOOR + 8, 0, ROD); put(CX + 3, FLOOR + 8, 0, ROD)
 # 6. dragon-eye window on the north wall (z=SZ-2..SZ-1)
 ey = 9
@@ -91,8 +97,8 @@ for x in range(SX):
         if d <= 5.2 and d > 4.2:
             for z in (SZ - 2, SZ - 1): put(x, y, z, CRY)
         elif d <= 4.2:
-            slit = abs(x - CX) <= 0 and True
-            for z in (SZ - 2, SZ - 1): put(x, y, z, BLK if abs(x - CX) <= 0 else MAG)
+            for z in (SZ - 2, SZ - 1):
+                put(x, y, z, BLK if abs(x - CX) <= 0 else CYAN if abs(x - CX) == 1 else MAG)
 # 7. roof: stepped gabled shell (y>=14) + gables
 for k in range(0, 9):
     y = 14 + k
@@ -103,29 +109,32 @@ for k in range(0, 9):
         for z in (0, 1, SZ - 2, SZ - 1):
             if put is not None: put(x, y, z, BR)
 # keep the gable dragon-eye and door openings clear of roof (they are below y=14) - nothing to do
-# 8. nave columns with dragon heads on capitals
+# 8. bright nave columns, colored capitals and suspended lights
 for z in (6, 12, 32, 38):
     for x in (9, 23):
-        for y in range(FLOOR + 1, 13): put(x, y, z, PIL)
-        put(x, 13, z, CRY)
-# ceiling beams + hanging soul lanterns
+        for y in range(FLOOR + 1, 13): put(x, y, z, PIL if y % 3 else CALC)
+        put(x, 13, z, AM)
+# ceiling beams + bright lanterns and sea-lantern chandeliers
 for z in (6, 12, 32, 38, CZ):
     for x in range(2, SX - 2): put(x, 13, z, PILX)
     for x in (CX, 9, 23):
-        put(x, 12, z, CHAIN); put(x, 11, z, LANT if x != CX else LANT)
+        put(x, 12, z, CHAIN); put(x, 11, z, LANT); put(x, 10, z, SEA)
 # 9. pews
 for z in (5, 7, 9, 11):
     for x in list(range(10, 14)) + list(range(19, 23)): put(x, FLOOR + 1, z, stair('south'))
 for z in (33, 35, 37, 39):
     for x in list(range(10, 14)) + list(range(19, 23)): put(x, FLOOR + 1, z, stair('north'))
-# 10. aisle carpet
+# 10. jewel-toned aisle carpet
 for z in range(2, SZ - 2):
     if math.hypot(CX - CX, z - CZ) > 8:
-        for x in (CX - 1, CX, CX + 1): put(x, FLOOR + 1, z, CARPET if x == CX else BCARPET)
+        for x in (CX - 1, CX, CX + 1):
+            put(x, FLOOR + 1, z, MCARPET if x == CX else CCARPET)
 # 11. altar + candles + amethyst + braziers
 put(CX, FLOOR + 1, CZ, ALTAR)
 for dx, dz in ((4, 4), (-4, 4), (4, -4), (-4, -4)):
     put(CX + dx, FLOOR + 1, CZ + dz, CANDLE)
+for dx, dz in ((5, 0), (-5, 0), (0, 5), (0, -5)):
+    put(CX + dx, FLOOR + 1, CZ + dz, SEA)
 for dx, dz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
     put(CX + dx, FLOOR + 1, CZ + dz, CLUS)
 for dx, dz in ((6, 0), (-6, 0), (0, 6), (0, -6)):

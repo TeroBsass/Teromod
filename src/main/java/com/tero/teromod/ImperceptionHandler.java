@@ -9,7 +9,7 @@ import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 /**
- * Imperception (sword, 3 levels): a melee hit has a 25% / 50% / 75% chance to ignore the target's
+ * Imperception (sword, 3 levels): a melee hit has a 15% / 30% / 45% chance to ignore the target's
  * armor completely, i.e. to deal the damage the sword would deal to an unarmored target. It works on
  * any living target, a player or a mob.
  *
@@ -19,7 +19,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  */
 @EventBusSubscriber(modid = TeroMod.MODID)
 public class ImperceptionHandler {
-    private static final float[] CHANCE = {0.0F, 0.25F, 0.50F, 0.75F};
+    private static final float[] CHANCE = {0.0F, 0.15F, 0.30F, 0.45F};
 
     private static LivingIncomingDamageEvent lastEvent;
     private static boolean lastResult;
