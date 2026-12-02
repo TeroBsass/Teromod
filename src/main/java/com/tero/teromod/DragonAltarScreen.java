@@ -29,6 +29,15 @@ public class DragonAltarScreen extends AbstractContainerScreen<DragonAltarMenu> 
         graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, this.leftPos, this.topPos, 0, 0,
                 this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight,
                 this.imageWidth, this.imageHeight);
+        int panelBottom = Math.max(0, this.topPos + this.imageHeight);
+        if (panelBottom < this.height) {
+            graphics.fill(RenderPipelines.GUI, this.leftPos, panelBottom,
+                    this.leftPos + this.imageWidth, this.height, 0xFF0C071A);
+            graphics.fill(RenderPipelines.GUI, this.leftPos, panelBottom,
+                    this.leftPos + 1, this.height, 0xFF874CCD);
+            graphics.fill(RenderPipelines.GUI, this.leftPos + this.imageWidth - 1, panelBottom,
+                    this.leftPos + this.imageWidth, this.height, 0xFF874CCD);
+        }
 
         long now = System.currentTimeMillis();
         long elapsed = now - openedAt;
@@ -69,6 +78,6 @@ public class DragonAltarScreen extends AbstractContainerScreen<DragonAltarMenu> 
     @Override
     protected void extractLabels(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         graphics.text(this.font, Component.translatable("container.inventory"),
-                this.leftPos + 30, this.topPos + 148, 0xFFB69CE8, false);
+                30, 148, 0xFFB69CE8, false);
     }
 }
