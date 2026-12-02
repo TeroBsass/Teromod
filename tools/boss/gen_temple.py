@@ -25,11 +25,11 @@ AIR = P('minecraft:air')
 BR = P('teromod:abyssal_bricks'); PIL = P('teromod:abyssal_pillar', {'axis': 'y'}); PILX = P('teromod:abyssal_pillar', {'axis': 'x'})
 OBS = P('minecraft:obsidian'); CRY = P('minecraft:crying_obsidian'); AM = P('minecraft:amethyst_block')
 PUR = P('minecraft:purpur_block'); PURP = P('minecraft:purpur_pillar', {'axis': 'y'})
-CALC = P('minecraft:calcite'); SEA = P('minecraft:sea_lantern')
-GLASS = P('minecraft:purple_stained_glass'); MAG = P('minecraft:magenta_stained_glass'); CYAN = P('minecraft:cyan_stained_glass'); BLK = P('minecraft:black_stained_glass')
-P_TERRA = P('minecraft:purple_terracotta'); M_TERRA = P('minecraft:magenta_terracotta'); C_TERRA = P('minecraft:cyan_terracotta')
-GOLD = P('minecraft:gold_block'); QPIL = P('minecraft:quartz_pillar', {'axis': 'y'})
-MCARPET = P('minecraft:magenta_carpet'); CCARPET = P('minecraft:cyan_carpet')
+ROOF = P('minecraft:polished_blackstone_bricks'); FRAME = P('minecraft:polished_blackstone')
+PURPZ = P('minecraft:purpur_pillar', {'axis': 'z'})
+GLASS = P('minecraft:purple_stained_glass'); BLK = P('minecraft:black_stained_glass')
+P_TERRA = P('minecraft:purple_terracotta'); GRAY_TERRA = P('minecraft:gray_terracotta'); BLACK_TERRA = P('minecraft:black_terracotta')
+PURPLE_CARPET = P('minecraft:purple_carpet'); BLACK_CARPET = P('minecraft:black_carpet')
 ROD = P('minecraft:end_rod', {'facing': 'up'})
 CHAIN = P('minecraft:chain', {'axis': 'y', 'waterlogged': 'false'})
 LANT = P('minecraft:lantern', {'hanging': 'true', 'waterlogged': 'false'})
@@ -46,19 +46,19 @@ for x in range(SX):
         for y in range(SY): put(x, y, z, AIR)
         for y in range(0, FLOOR): put(x, y, z, BR)
         edge = x in (0, SX - 1) or z in (0, SZ - 1)
-        put(x, FLOOR, z, CALC if edge and (x + z) % 4 == 0 else PUR if (x + z) % 2 == 0 else BR)
+        put(x, FLOOR, z, FRAME if edge and (x + z) % 4 == 0 else PUR if (x + z) % 2 == 0 else BR)
 
 # 2. floor patterns: central nave strip + circle around altar
 for x in range(SX):
     for z in range(SZ):
         d = math.hypot(x - CX, z - CZ)
-        if d <= 7.5 and d > 6.5: put(x, FLOOR, z, CALC if (x + z) % 2 else CRY)
+        if d <= 7.5 and d > 6.5: put(x, FLOOR, z, FRAME if (x + z) % 2 else CRY)
         elif d <= 6.5 and d > 4.5: put(x, FLOOR, z, PUR if (x + z) % 2 else AM)
         elif d <= 4.5: put(x, FLOOR, z, AM if d > 3.5 else OBS)
 for z in range(3, SZ - 3):
     if math.hypot(CX - CX, z - CZ) > 7.5:
         for x in range(CX - 1, CX + 2):
-            put(x, FLOOR, z, MAG if x == CX and z % 4 == 0 else PUR if x == CX else CYAN if z % 4 == 0 else OBS)
+            put(x, FLOOR, z, GLASS if x == CX and z % 4 == 0 else PUR if x == CX else GLASS if z % 4 == 0 else OBS)
 
 # 3. walls
 for y in range(FLOOR + 1, 14):
@@ -71,78 +71,78 @@ for z in range(6, SZ - 5, 6):
     for y in range(FLOOR + 1, 14):
         put(2, y, z, PIL); put(SX - 3, y, z, PIL)
     put(2, 14, z, CRY); put(SX - 3, 14, z, CRY)
-# 4. jewel-toned stained glass windows in the long walls
+# 4. violet stained-glass windows in the long walls
 for zc in (9, 15, 29, 35):
     for dz in (-1, 0, 1):
         for y in range(6, 12):
-            col = CYAN if dz == 0 and y in (8, 9) else MAG if y in (8, 9) else GLASS
+            col = GLASS
             for x in (0, 1, SX - 2, SX - 1): put(x, y, zc + dz, col)
-        for x in (0, 1, SX - 2, SX - 1): put(x, 12, zc, CYAN)
-# bright interior mullions frame each window and break up the dark brick walls
+        for x in (0, 1, SX - 2, SX - 1): put(x, 12, zc, GLASS)
+# Dark-stone mullions frame each window and break up the brick walls.
 for zc in (9, 15, 29, 35):
     for y in range(5, 13):
-        put(2, y, zc - 2, CALC); put(2, y, zc + 2, CALC)
-        put(SX - 3, y, zc - 2, CALC); put(SX - 3, y, zc + 2, CALC)
-# Raised jewel-toned mosaics turn the inner brick walls into designed ceremonial panels.
+        put(2, y, zc - 2, FRAME); put(2, y, zc + 2, FRAME)
+        put(SX - 3, y, zc - 2, FRAME); put(SX - 3, y, zc + 2, FRAME)
+# Restrained mosaics turn the inner brick walls into ceremonial panels.
 for zc in (4, 20, 24, 40):
     for wall_x in (2, SX - 3):
         for dz in range(-2, 3):
             for y in range(6, 13):
                 if abs(dz) == 2 or y in (6, 12):
-                    material = CALC
+                    material = FRAME
                 elif dz == 0 and y in (8, 9, 10):
-                    material = GOLD if y == 9 else AM
+                    material = PUR if y == 9 else AM
                 elif abs(dz) == 1 and y in (7, 11):
-                    material = M_TERRA
+                    material = GRAY_TERRA
                 else:
-                    material = C_TERRA if (dz + y) % 2 else P_TERRA
+                    material = BLACK_TERRA if (dz + y) % 2 else P_TERRA
                 put(wall_x, y, zc + dz, material)
-# Give the exterior nave walls the same ceremonial treatment as the interior.
+# Carry the interior's restrained purple masonry onto the exterior nave walls.
 for zc in (4, 20, 24, 40):
     for wall_x in (0, SX - 1):
         for y in range(5, 14):
-            put(wall_x, y, zc, PURP if y in (5, 13) else QPIL)
-        put(wall_x, 6, zc - 1, GOLD); put(wall_x, 6, zc + 1, GOLD)
+            put(wall_x, y, zc, PURP)
+        put(wall_x, 6, zc - 1, PUR); put(wall_x, 6, zc + 1, PUR)
         put(wall_x, 12, zc - 1, AM); put(wall_x, 12, zc + 1, AM)
-# Calcite surrounds and colored mullions turn the side windows into visible stained-glass features.
+# Dark-stone surrounds and violet mullions frame the side windows.
 for zc in (9, 15, 29, 35):
     for wall_x in (0, SX - 1):
         for dz in (-2, 2):
-            for y in range(5, 13): put(wall_x, y, zc + dz, CALC)
+            for y in range(5, 13): put(wall_x, y, zc + dz, FRAME)
         for dz in (-1, 0, 1):
             put(wall_x, 5, zc + dz, PURP); put(wall_x, 12, zc + dz, PURP)
 # The south entrance receives a framed portal, twin stained-glass panels, and a stepped gable.
 for window_cx in (7, 25):
     for dx in range(-3, 4):
         for y in range(6, 12):
-            material = CYAN if dx == 0 or y == 9 else MAG if (dx + y) % 2 else GLASS
+            material = GLASS
             for z in (0, 1): put(window_cx + dx, y, z, material)
     for x in (window_cx - 4, window_cx + 4):
-        for y in range(5, 13): put(x, y, 0, QPIL)
-        put(x, 13, 0, GOLD)
+        for y in range(5, 13): put(x, y, 0, PURP)
+        put(x, 13, 0, PUR)
     for x in range(window_cx - 3, window_cx + 4):
-        put(x, 5, 0, CALC); put(x, 12, 0, CALC)
+        put(x, 5, 0, FRAME); put(x, 12, 0, FRAME)
 for x in (12, 13, 19, 20):
-    for y in range(4, 11): put(x, y, 0, QPIL if x in (12, 20) else PURP)
-    put(x, 11, 0, GOLD)
+    for y in range(4, 11): put(x, y, 0, PURP)
+    put(x, 11, 0, PUR)
 for x in range(CX - 2, CX + 3):
-    put(x, 10, 0, AM if x == CX else CALC)
-    put(x, 11, 0, GOLD if x == CX else PURP)
-    put(x, 12, 0, MAG if x == CX else BR)
+    put(x, 10, 0, AM if x == CX else FRAME)
+    put(x, 11, 0, PUR if x == CX else PURP)
+    put(x, 12, 0, GLASS if x == CX else BR)
 # Contrasting corner pilasters break up the broad exterior brick elevations.
 for z in (0, SZ - 1):
     for x in (3, 4, SX - 5, SX - 4):
         for y in range(4, 14):
-            put(x, y, z, PURP if y in (4, 13) else QPIL)
-        put(x, 14, z, GOLD)
-# A bright altar-side frieze adds color across the full width of the nave.
+            put(x, y, z, PURP)
+        put(x, 14, z, PUR)
+# A restrained altar-side frieze adds detail across the nave.
 for x in range(4, SX - 4):
     if x not in (9, 23):
-        put(x, 12, 18, M_TERRA if x % 2 else CALC)
-        put(x, 12, 26, C_TERRA if x % 2 else CALC)
+        put(x, 12, 18, GRAY_TERRA if x % 2 else FRAME)
+        put(x, 12, 26, BLACK_TERRA if x % 2 else FRAME)
 for x in (8, 24):
     for y in range(7, 13):
-        put(x, y, 18, QPIL); put(x, y, 26, QPIL)
+        put(x, y, 18, PURP); put(x, y, 26, PURP)
 # 5. main door in the south gable (z=0,1)
 for x in range(CX - 2, CX + 3):
     for y in range(FLOOR + 1, FLOOR + 7):
@@ -150,7 +150,7 @@ for x in range(CX - 2, CX + 3):
         if not arch:
             for z in (0, 1): put(x, y, z, AIR)
 for y in range(FLOOR + 1, FLOOR + 8):
-    put(CX - 3, y, 0, CALC); put(CX + 3, y, 0, CALC)
+    put(CX - 3, y, 0, FRAME); put(CX + 3, y, 0, FRAME)
 put(CX - 3, FLOOR + 8, 0, ROD); put(CX + 3, FLOOR + 8, 0, ROD)
 # 6. dragon-eye window on the north wall (z=SZ-2..SZ-1)
 ey = 9
@@ -161,59 +161,60 @@ for x in range(SX):
             for z in (SZ - 2, SZ - 1): put(x, y, z, CRY)
         elif d <= 4.2:
             for z in (SZ - 2, SZ - 1):
-                put(x, y, z, BLK if abs(x - CX) <= 0 else CYAN if abs(x - CX) == 1 else MAG)
+                put(x, y, z, BLK if abs(x - CX) <= 0 else GLASS)
 # 7. roof: stepped gabled shell (y>=14) + gables
 for k in range(0, 9):
     y = 14 + k
     for z in range(SZ):
         for x in (2 * k, 2 * k + 1, SX - 1 - 2 * k, SX - 2 - 2 * k):
-            put(x, y, z, BR if k < 8 else CRY)
+            put(x, y, z, ROOF if k < 8 else PUR)
     for x in range(2 * k, SX - 2 * k):
         for z in (0, 1, SZ - 2, SZ - 1):
-            if put is not None: put(x, y, z, BR)
-# Color the outer roof ribs and gable faces so the silhouette reads as a temple, not a brick mound.
+            put(x, y, z, ROOF)
+# Inset purple ribs and restrained amethyst markers break up the roof's broad blackstone planes.
 for z in range(2, SZ - 2):
     for x in (2, 3, SX - 4, SX - 3):
-        put(x, 14, z, PURP if z % 4 else CRY)
+        put(x, 14, z, PURPZ if z % 9 == 0 else ROOF)
 for k in range(0, 9):
     y = 14 + k
     left, right = 2 * k, SX - 1 - 2 * k
     for z in (0, 1, SZ - 2, SZ - 1):
-        put(left, y, z, PURP if k % 2 == 0 else BR)
-        put(right, y, z, PURP if k % 2 == 0 else BR)
-    if k <= 6:
-        for z in (0, 1, SZ - 2, SZ - 1):
-            put(CX, y, z, GOLD if k % 2 == 0 else AM)
+        material = PUR if k in (0, 4, 8) else ROOF
+        put(left, y, z, material); put(right, y, z, material)
+    if k in (3, 6):
+        for z in (0, 1, SZ - 2, SZ - 1): put(CX, y, z, AM)
 for z in range(2, SZ - 2):
-    put(CX, 22, z, CRY if z % 4 else AM)
+    put(CX, 22, z, PURPZ if z % 9 == 0 else ROOF)
+for z in (6, 12, 32, 38, CZ):
+    put(CX, 22, z, AM)
 # keep the gable dragon-eye and door openings clear of roof (they are below y=14) - nothing to do
-# 8. bright nave columns, colored capitals and suspended lights
+# 8. nave columns, purple capitals and suspended lights
 for z in (6, 12, 32, 38):
     for x in (9, 23):
         for y in range(FLOOR + 1, 13):
-            put(x, y, z, PIL if y % 3 else (M_TERRA if (x + z) % 2 else C_TERRA))
-        put(x, 13, z, GOLD if z in (12, 32) else AM)
-# ceiling beams + bright lanterns and sea-lantern chandeliers
+            put(x, y, z, PIL if y % 3 else (GRAY_TERRA if (x + z) % 2 else BLACK_TERRA))
+        put(x, 13, z, PUR if z in (12, 32) else AM)
+# Ceiling beams and lanterns add subdued light accents.
 for z in (6, 12, 32, 38, CZ):
     for x in range(2, SX - 2): put(x, 13, z, PILX)
     for x in (CX, 9, 23):
-        put(x, 12, z, CHAIN); put(x, 11, z, LANT); put(x, 10, z, SEA)
+        put(x, 12, z, CHAIN); put(x, 11, z, LANT); put(x, 10, z, CRY)
 # 9. pews
 for z in (5, 7, 9, 11):
     for x in list(range(10, 14)) + list(range(19, 23)): put(x, FLOOR + 1, z, stair('south'))
 for z in (33, 35, 37, 39):
     for x in list(range(10, 14)) + list(range(19, 23)): put(x, FLOOR + 1, z, stair('north'))
-# 10. jewel-toned aisle carpet
+# 10. dark-purple aisle carpet
 for z in range(2, SZ - 2):
     if math.hypot(CX - CX, z - CZ) > 8:
         for x in (CX - 1, CX, CX + 1):
-            put(x, FLOOR + 1, z, MCARPET if x == CX else CCARPET)
+            put(x, FLOOR + 1, z, PURPLE_CARPET if x == CX else BLACK_CARPET)
 # 11. altar + candles + amethyst + braziers
 put(CX, FLOOR + 1, CZ, ALTAR)
 for dx, dz in ((4, 4), (-4, 4), (4, -4), (-4, -4)):
     put(CX + dx, FLOOR + 1, CZ + dz, CANDLE)
 for dx, dz in ((5, 0), (-5, 0), (0, 5), (0, -5)):
-    put(CX + dx, FLOOR + 1, CZ + dz, SEA)
+    put(CX + dx, FLOOR + 1, CZ + dz, CRY)
 for dx, dz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
     put(CX + dx, FLOOR + 1, CZ + dz, CLUS)
 for dx, dz in ((6, 0), (-6, 0), (0, 6), (0, -6)):
@@ -226,8 +227,12 @@ put(SX - 5, FLOOR + 1, SZ - 4, chest('south'), {'id': 'minecraft:chest', 'LootTa
 for (x, z, r) in ((0, 0, 12), (SX - 2, 0, 4), (0, SZ - 2, 12), (SX - 2, SZ - 2, 4)):
     for y in range(14, 20):
         for dx in (0, 1):
-            for dz in (0, 1): put(x + dx, y, z + dz, PIL)
-    put(x, 20, z, head(r)); put(x + 1, 20, z + 1, ROD)
+            for dz in (0, 1):
+                material = PURP if y in (14, 18) else ROOF
+                if dx == 1 and dz == 1 and y in (15, 17): material = PUR
+                if dx == 1 and dz == 1 and y == 16: material = AM
+                put(x + dx, y, z + dz, material)
+    put(x, 20, z, head(r)); put(x + 1, 20, z + 1, CLUS)
 
 palette = []
 for name, props in pal:
