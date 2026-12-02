@@ -8,10 +8,10 @@ SIZE=256
 rng=random.Random(7)
 def mix(a,b,t): return tuple(int(a[i]*(1-t)+b[i]*t) for i in range(3))
 def clamp(c): return tuple(max(0,min(255,v)) for v in c)
-PAL=dict(plate=(62,52,74),plate_hi=(130,111,147),plate_lo=(34,27,43),glow=(145,61,92),glow2=(212,143,130),
- fur_a=(198,188,202),fur_b=(161,146,170),fur_c=(113,96,129),fur_d=(63,49,78),skin=(28,20,35),skin_s=(98,43,59),
- bone=(220,198,161),bone_lo=(126,84,68),gold=(204,165,94),gold_lo=(116,78,46),blade=(50,50,58),blade_lo=(12,13,18),
- crimson=(130,43,59),crimson_hi=(190,80,78),aqua=(105,155,157),ruby=(200,121,82))
+PAL=dict(plate=(43,37,48),plate_hi=(87,74,91),plate_lo=(22,19,29),glow=(88,34,52),glow2=(134,75,73),
+ fur_a=(102,94,105),fur_b=(79,71,86),fur_c=(56,48,68),fur_d=(31,27,42),skin=(24,18,29),skin_s=(72,34,46),
+ bone=(121,101,83),bone_lo=(67,49,42),gold=(112,83,47),gold_lo=(55,42,29),blade=(39,40,47),blade_lo=(12,13,18),
+ crimson=(82,28,40),crimson_hi=(126,48,54),muted_violet=(72,46,74),ruby=(135,66,55))
 def pack():
     items=[]
     for name,par,piv,rot,cubes in P:
@@ -57,13 +57,13 @@ def paint(style,flag,fname,x,y,w,h):
             if abs(x-cx)<1.2 and 3<y<h-3: c=PAL['crimson']; g=None
             diamond=abs(x-cx)+abs(y-(h*0.56))*0.55
             if diamond<2.2:
-                c=PAL['gold'] if diamond>1.25 else PAL['aqua'] if diamond>0.6 else PAL['ruby']
+                c=PAL['gold'] if diamond>1.25 else PAL['muted_violet'] if diamond>0.6 else PAL['ruby']
             if y in (h//2-2,h//2+2) and abs(x-cx)<=3: c=PAL['gold']
             if y in (3,h-4) and x in (2,w-3): c=PAL['ruby']
         if flag=='pauldron' and fname=='front':
             if edge or y in (1,h-2): c=PAL['gold']
             if abs(x-w/2)<1.1 and y in (1,2): c=PAL['crimson_hi']
-            if y==h//2 and x in (1,w-2): c=PAL['aqua']
+            if y==h//2 and x in (1,w-2): c=PAL['muted_violet']
         if flag=='crown' and fname=='front':
             if edge: c=PAL['gold']
             if x in (w//2, (w-1)//2) and y in (1, h//2): c=PAL['ruby']
@@ -76,7 +76,7 @@ def paint(style,flag,fname,x,y,w,h):
         if flag in ('arm','forearm','leg','shin') and fname in ('front','back'):
             if y in (2,h-3) and 0<x<w-1: c=PAL['gold']
             if y in (h//2,h//2-1) and x in (1,w-2): c=PAL['crimson']
-            if x==w//2 and y in (4,h-5): c=PAL['aqua']
+            if x==w//2 and y in (4,h-5): c=PAL['muted_violet']
         if flag=='boot' and fname=='front':
             if y in (1,h-2): c=PAL['gold']
             if x==w//2 and y in (h//2,h//2-1): c=PAL['crimson_hi']
@@ -146,7 +146,7 @@ def paint(style,flag,fname,x,y,w,h):
         c=mix((26,16,46),(52,30,88),t)
         if flag=='bone': c=mix(PAL['gold'],PAL['gold_lo'],t*0.7)
         elif (x*2+y)%6==0 or (x-y)%9==0:
-            c=PAL['aqua'] if (x+y)%2 else PAL['crimson_hi']
+            c=PAL['muted_violet'] if (x+y)%2 else PAL['crimson_hi']
             g=None
         if edge and flag!='bone': c=mix(c,PAL['plate_hi'],0.5)
         return c,g
