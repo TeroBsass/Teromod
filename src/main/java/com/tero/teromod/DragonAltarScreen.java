@@ -31,28 +31,29 @@ public class DragonAltarScreen extends AbstractContainerScreen<DragonAltarMenu> 
 
         long now = System.currentTimeMillis();
         long elapsed = now - openedAt;
-        int sx = this.leftPos + 10, sy = this.topPos + 10;
+        int sx = this.leftPos + 12, sy = this.topPos + 28;
 
         // animated scan line over the "screen"
-        int scan = (int) ((now / 25) % 70);
-        graphics.fill(RenderPipelines.GUI, sx, sy + scan, sx + 156, sy + scan + 1, 0x40E070FF);
+        int scan = (int) ((now / 25) % 62);
+        graphics.fill(RenderPipelines.GUI, sx, sy + scan, sx + 196, sy + scan + 1, 0x40E070FF);
         // pulsing frame glow
         int pulse = 0x20 + (int) (0x18 * (1 + Math.sin(now / 350.0)));
-        graphics.fill(RenderPipelines.GUI, sx, sy, sx + 156, sy + 1, (pulse << 24) | 0xE070FF);
-        graphics.fill(RenderPipelines.GUI, sx, sy + 69, sx + 156, sy + 70, (pulse << 24) | 0xE070FF);
+        graphics.fill(RenderPipelines.GUI, sx, sy, sx + 196, sy + 1, (pulse << 24) | 0xE070FF);
+        graphics.fill(RenderPipelines.GUI, sx, sy + 62, sx + 196, sy + 63, (pulse << 24) | 0xE070FF);
 
         graphics.centeredText(this.font, Component.translatable("gui.teromod.altar.title"),
                 this.leftPos + this.imageWidth / 2, this.topPos + 14, 0xFFE070FF);
 
         // typewriter with a glitching cursor
         long chars = Math.max(0, (elapsed - 400) / 28);
-        int y = this.topPos + 26;
+        int y = this.topPos + 34;
         for (int i = 0; i < LINES.length; i++) {
             String full = Component.translatable(LINES[i]).getString();
             if (chars <= 0) break;
-            int shown = (int) Math.min(chars, full.length());
-            String text = full.substring(0, shown);
-            if (shown < full.length()) {
+            String visible = this.font.plainSubstrByWidth(full, 192);
+            int shown = (int) Math.min(chars, visible.length());
+            String text = visible.substring(0, shown);
+            if (shown < visible.length()) {
                 text += GLITCH.charAt((int) ((now / 40 + i * 7) % GLITCH.length()));
             }
             graphics.text(this.font, text, this.leftPos + 14, y, COLORS[i], false);
@@ -66,5 +67,7 @@ public class DragonAltarScreen extends AbstractContainerScreen<DragonAltarMenu> 
 
     @Override
     protected void extractLabels(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        graphics.text(this.font, Component.translatable("container.inventory"),
+                this.leftPos + 30, this.topPos + 148, 0xFFB69CE8, false);
     }
 }
