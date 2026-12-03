@@ -3,7 +3,7 @@ from pathlib import Path
 from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model_spec import P
+from model_spec import P, POS
 SIZE=256
 rng=random.Random(7)
 def mix(a,b,t): return tuple(int(a[i]*(1-t)+b[i]*t) for i in range(3))
@@ -13,21 +13,6 @@ PAL=dict(plate=(42,35,52),plate_hi=(112,78,139),plate_lo=(24,20,34),glow=(118,57
  bone=(98,83,115),bone_lo=(48,40,66),gold=(101,69,128),gold_lo=(56,43,77),blade=(69,65,82),blade_lo=(18,17,29),
  violet=(70,42,104),violet_hi=(145,91,190),violet_lo=(42,28,68),crimson=(70,42,104),crimson_hi=(145,91,190),
  muted_violet=(92,58,126),ruby=(145,91,190))
-def pack():
-    items=[]
-    for name,par,piv,rot,cubes in P:
-        for i,c in enumerate(cubes):
-            ox,oy,oz,w,h,d,style,flag=c
-            W=math.ceil(2*d+2*w); H=math.ceil(d+h)
-            items.append([name,i,W+1,H+1,c])
-    items.sort(key=lambda t:-t[3])
-    x=y=0; rowh=0; pos={}
-    for name,i,W,H,c in items:
-        if x+W>SIZE: x=0; y+=rowh; rowh=0
-        pos[(name,i)]=(x,y); x+=W; rowh=max(rowh,H)
-    assert y+rowh<=SIZE,(y+rowh)
-    return pos
-POS=pack()
 col=Image.new('RGBA',(SIZE,SIZE),(0,0,0,0)); glow=Image.new('RGBA',(SIZE,SIZE),(0,0,0,0))
 C=col.load(); G=glow.load()
 def put(x,y,c,g=None):

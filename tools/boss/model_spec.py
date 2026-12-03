@@ -1,4 +1,6 @@
 # Model spec for the Abyssal Sovereign. Single source of truth for Java layer + texture.
+import math
+
 # part: (name, parent, pivot(x,y,z), rot_deg(x,y,z), [cubes]) ; cube: (ox,oy,oz, w,h,d, style, flags)
 # Space: vanilla entity model space (ground y=24, up is negative y, front is -z).
 P=[]
@@ -57,3 +59,26 @@ part('tail1','body',(0,-2,3),(-8,0,0),[(-3,-3,0,6,6,10,'scale','')])
 part('tail2','tail1',(0,0,10),(0,0,0),[(-2.2,-2.2,0,4.4,4.4,10,'scale','')])
 part('tail3','tail2',(0,0,10),(0,0,0),[(-1.4,-1.4,0,2.8,2.8,9,'scale',''),(-0.5,-3.4,3,1,2,5,'horn','')])
 HIDDEN_PHASE3={'dwing_r','dwing_l','tail1','snout','jaw','horn_r','horn_l'}
+
+def pack_uv(size=256):
+    items=[]
+    for name,parent,pivot,rotation,cubes in P:
+        for index,cube in enumerate(cubes):
+            x,y,z,width,height,depth,style,flags=cube
+            items.append((name,index,math.ceil(2*depth+2*width)+1,math.ceil(depth+height)+1))
+    items.sort(key=lambda item:-item[3])
+    x=y=row_height=0
+    offsets={}
+    for name,index,width,height in items:
+        if x+width>size:
+            x=0
+            y+=row_height
+            row_height=0
+        offsets[(name,index)]=(x,y)
+        x+=width
+        row_height=max(row_height,height)
+    if y+row_height>size:
+        raise ValueError(f'UV layout exceeds {size}x{size} texture')
+    return offsets
+
+POS=pack_uv()
