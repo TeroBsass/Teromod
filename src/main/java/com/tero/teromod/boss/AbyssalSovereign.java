@@ -1171,6 +1171,7 @@ public class AbyssalSovereign extends Monster {
                 level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.5, getZ(), 2, 0.5, 0.5, 0.5, 0);
                 level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 60, 1.1, 1.5, 1.1, 0.6);
             }
+            updateCinematicCamera(level, t >= ROOF_ROAR_TICK);
         } else if (t < 40) {
             setNoGravity(true);
             setDeltaMovement(0, 0.06, 0);
@@ -1205,35 +1206,52 @@ public class AbyssalSovereign extends Monster {
 
     private void startCinematicCamera(ServerLevel level) {
         BlockPos center = arenaPos();
-        double x = center.getX() - 28.0;
-        double y = center.getY() + ROOF_REL_Y + 12.0;
-        double z = center.getZ() - 30.0;
-        double targetX = center.getX() + 0.5;
-        double targetY = center.getY() + ROOF_REL_Y + 1.5;
-        double targetZ = center.getZ() + 0.5;
-        double dx = targetX - x;
-        double dy = targetY - (y + 1.6);
-        double dz = targetZ - z;
-        float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
-        float pitch = (float) (-Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * (180.0 / Math.PI));
-        ArmorStand camera = new ArmorStand(level, x, y, z);
+        ArmorStand camera = new ArmorStand(level, getX(), getY() + 2.5, getZ() - 6.0);
         camera.setInvisible(true);
         camera.setNoGravity(true);
         camera.setSilent(true);
-        camera.setYRot(yaw);
-        camera.setYBodyRot(yaw);
-        camera.setYHeadRot(yaw);
-        camera.setXRot(pitch);
         if (!level.addFreshEntity(camera)) {
             return;
         }
         cinematicCamera = camera;
+        updateCinematicCamera(level, false);
         for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(targetX, targetY, targetZ) <= 64.0 * 64.0) {
+            if (player.distanceToSqr(getX(), getY(), getZ()) <= 64.0 * 64.0) {
                 cinematicViewers.add(player);
                 player.connection.send(new ClientboundSetCameraPacket(camera));
             }
         }
+    }
+
+    private void updateCinematicCamera(ServerLevel level, boolean closeUp) {
+        if (cinematicCamera == null || cinematicCamera.isRemoved()) {
+            return;
+        }
+        float yawRadians = getYRot() * ((float) Math.PI / 180F);
+        double forwardX = -Mth.sin(yawRadians);
+        double forwardZ = Mth.cos(yawRadians);
+        double sideX = Mth.cos(yawRadians);
+        double sideZ = Mth.sin(yawRadians);
+        double sideDistance = closeUp ? 2.8 : 5.2;
+        double backDistance = closeUp ? 1.8 : 3.2;
+        double targetX = getX();
+        double targetY = getY() + (closeUp ? 2.1 : 1.5);
+        double targetZ = getZ();
+        Vec3 desired = new Vec3(
+                targetX + sideX * sideDistance - forwardX * backDistance,
+                getY() + (closeUp ? 3.0 : 3.4),
+                targetZ + sideZ * sideDistance - forwardZ * backDistance);
+        Vec3 cameraPosition = cinematicCamera.position().lerp(desired, closeUp ? 0.65 : 0.55);
+        cinematicCamera.setPos(cameraPosition);
+        double dx = targetX - cameraPosition.x;
+        double dy = targetY - (cameraPosition.y + 1.6);
+        double dz = targetZ - cameraPosition.z;
+        float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+        float pitch = (float) (-Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * (180.0 / Math.PI));
+        cinematicCamera.setYRot(yaw);
+        cinematicCamera.setYBodyRot(yaw);
+        cinematicCamera.setYHeadRot(yaw);
+        cinematicCamera.setXRot(pitch);
     }
 
     private void endCinematicCamera(ServerLevel level) {
