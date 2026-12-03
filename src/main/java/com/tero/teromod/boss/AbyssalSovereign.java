@@ -49,6 +49,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -68,6 +69,7 @@ import org.jspecify.annotations.Nullable;
 public class AbyssalSovereign extends Monster {
     /** The temple's roof starts this many blocks above the altar block. */
     public static final int ROOF_REL_Y = 10;
+    public static final String CINEMATIC_CAMERA_NAME = "teromod:sovereign_camera";
     private static final int[] ROOF_SLASH_OFFSETS = {-14, -5, 5, 14};
     private static final int ROOF_SLASH_FIRST_TICK = 10;
     private static final int ROOF_SLASH_INTERVAL = 15;
@@ -75,6 +77,10 @@ public class AbyssalSovereign extends Monster {
     private static final int ROOF_SLASH_DASH_PREP_TICKS = 6;
     private static final int ROOF_SLASH_DEPTH = 3;
     private static final int ROOF_ROAR_TICK = 60;
+    private static final int MAX_PHASE_FLIGHT_TICKS = 120;
+    private static final int GROUNDED_RECOVERY_TICKS = 100;
+    private static final double MAX_FLIGHT_DISTANCE = 24.0;
+    private static final double MAX_FLIGHT_HEIGHT = 18.0;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.INT);
@@ -101,10 +107,13 @@ public class AbyssalSovereign extends Monster {
     private int spawnTicks;
     private int transitionTicks;
     private int rescueTicks;
+    private int phaseFlightTicks;
+    private int groundedRecoveryTicks;
     private int staggerBonusTicks;
     private int attacksSinceLaser;
     private float shield;
     private boolean blinkQueued;
+    private boolean returningToGround;
     private boolean roofLongAxisZ = true;
     private @Nullable ArmorStand cinematicCamera;
     private final List<ServerPlayer> cinematicViewers = new ArrayList<>();
@@ -235,6 +244,12 @@ public class AbyssalSovereign extends Monster {
     }
 
     @Override
+    public boolean canBeAffected(MobEffectInstance effect) {
+        // Unlike wither skeletons or spiders, the boss has no intended potion immunities.
+        return true;
+    }
+
+    @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
         bossEvent.addPlayer(player);
@@ -315,7 +330,7 @@ public class AbyssalSovereign extends Monster {
         dealt = Math.min(dealt, Config.BOSS_MAX_DAMAGE_PER_HIT.get().floatValue());
 
         // Kneeling: a shield soaks everything
-        if (action == SovereignAction.KNEEL && shield > 0) {
+        if (action == SovereignAction.KNEEL && onGround() && shield > 0) {
             shield -= dealt;
             level.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 1.5, getZ(), 10, 0.8, 1.0, 0.8, 0.05);
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.HOSTILE, 2.0F, 0.8F);
@@ -459,7 +474,29 @@ public class AbyssalSovereign extends Monster {
             setTarget(null);
             target = null;
         }
-        boolean wantsFlight = getPhase() >= 2 && action != SovereignAction.KNEEL && action != SovereignAction.STAGGER
+        if (getPhase() >= 2) {
+            if (returningToGround) {
+                returnToGround(level, target);
+                return;
+            }
+            if (onGround()) {
+                phaseFlightTicks = 0;
+                if (groundedRecoveryTicks > 0) {
+                    groundedRecoveryTicks--;
+                }
+            } else {
+                phaseFlightTicks++;
+                boolean tooFar = target != null && distanceTo(target) > MAX_FLIGHT_DISTANCE;
+                boolean tooHigh = getY() > arenaPos().getY() + MAX_FLIGHT_HEIGHT;
+                if (phaseFlightTicks >= MAX_PHASE_FLIGHT_TICKS || tooFar || tooHigh) {
+                    returningToGround = true;
+                    returnToGround(level, target);
+                    return;
+                }
+            }
+        }
+        boolean wantsFlight = getPhase() >= 2 && groundedRecoveryTicks <= 0
+                && action != SovereignAction.KNEEL && action != SovereignAction.STAGGER
                 && action != SovereignAction.DEATH;
         setNoGravity(wantsFlight || rescueTicks > 0);
         this.entityData.set(DATA_FLYING, wantsFlight && !onGround());
@@ -485,7 +522,7 @@ public class AbyssalSovereign extends Monster {
         Player nearest = level.getNearestPlayer(this, 60.0);
         if (nearest != null && !nearest.isCreative() && !nearest.isSpectator()) {
             setTarget(nearest);
-        } else if (getPhase() >= 2) {
+        } else if (getPhase() >= 2 && groundedRecoveryTicks <= 0) {
             Vec3 home = Vec3.atCenterOf(arenaPos()).add(0, 4, 0);
             flyToward(home, 0.4);
         }
@@ -519,7 +556,7 @@ public class AbyssalSovereign extends Monster {
 
     private void approach(LivingEntity target) {
         double dist = distanceTo(target);
-        if (getPhase() >= 2) {
+        if (getPhase() >= 2 && groundedRecoveryTicks <= 0) {
             Vec3 goal = new Vec3(target.getX(), target.getY() + 2.5, target.getZ());
             Vec3 away = position().subtract(goal).multiply(1, 0, 1);
             if (dist < 5.5 && away.lengthSqr() > 0.01) {
@@ -540,6 +577,48 @@ public class AbyssalSovereign extends Monster {
             setDeltaMovement(getDeltaMovement().scale(0.6).add(delta.scale(speed / len * 0.4)));
         } else {
             setDeltaMovement(getDeltaMovement().scale(0.5));
+        }
+    }
+
+    private void returnToGround(ServerLevel level, @Nullable LivingEntity target) {
+        setNoGravity(false);
+        getNavigation().stop();
+        this.entityData.set(DATA_FLYING, false);
+        if (action != SovereignAction.NONE) {
+            setAction(SovereignAction.NONE);
+            shield = 0;
+            cooldown = 15;
+        }
+
+        double landingX = target != null ? target.getX() : arenaPos().getX() + 0.5;
+        double landingZ = target != null ? target.getZ() : arenaPos().getZ() + 0.5;
+        if (target != null) {
+            double awayX = getX() - target.getX();
+            double awayZ = getZ() - target.getZ();
+            double horizontalDistance = Math.sqrt(awayX * awayX + awayZ * awayZ);
+            if (horizontalDistance > 1.0E-4) {
+                landingX += awayX / horizontalDistance * 3.0;
+                landingZ += awayZ / horizontalDistance * 3.0;
+            }
+        }
+        BlockPos landing = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING,
+                BlockPos.containing(landingX, getY(), landingZ));
+        double dx = landingX - getX();
+        double dz = landingZ - getZ();
+        double dy = landing.getY() - getY();
+        setDeltaMovement(Mth.clamp(dx * 0.12, -1.2, 1.2),
+                Mth.clamp(dy * 0.12, -1.2, -0.18),
+                Mth.clamp(dz * 0.12, -1.2, 1.2));
+        fallDistance = 0;
+        if (target != null) {
+            faceTowards(target, 25.0F);
+        }
+        if (onGround()) {
+            setDeltaMovement(Vec3.ZERO);
+            returningToGround = false;
+            phaseFlightTicks = 0;
+            groundedRecoveryTicks = GROUNDED_RECOVERY_TICKS;
+            cooldown = 15;
         }
     }
 
@@ -595,12 +674,14 @@ public class AbyssalSovereign extends Monster {
     private void chooseAttack(ServerLevel level, LivingEntity target) {
         double dist = distanceTo(target);
         int phase = getPhase();
+        boolean canUseAirAttacks = phase >= 2 && groundedRecoveryTicks <= 0;
         SovereignAction next;
         if (blinkQueued) {
             blinkQueued = false;
             blinkCooldown = 100;
             next = SovereignAction.BLINK;
-        } else if (phase >= 2 && kneelCooldown <= 0 && getHealth() < getMaxHealth() * 0.7F && random.nextFloat() < 0.3F) {
+        } else if (phase >= 2 && onGround() && groundedRecoveryTicks > 0 && kneelCooldown <= 0
+                && getHealth() < getMaxHealth() * 0.7F && random.nextFloat() < 0.3F) {
             next = SovereignAction.KNEEL;
         } else if (phase >= 2 && attacksSinceLaser >= 3 && random.nextFloat() < 0.6F) {
             attacksSinceLaser = 0;
@@ -610,15 +691,16 @@ public class AbyssalSovereign extends Monster {
         } else if (phase == 3 && dist < 6 && random.nextFloat() < 0.3F) {
             next = SovereignAction.STOMP;
         } else if (dist > 10) {
-            next = phase >= 2 ? SovereignAction.DIVE : (random.nextFloat() < 0.35F ? SovereignAction.BLINK : SovereignAction.LUNGE);
+            next = canUseAirAttacks ? SovereignAction.DIVE
+                    : (random.nextFloat() < 0.35F ? SovereignAction.BLINK : SovereignAction.LUNGE);
         } else {
             int roll = random.nextInt(phase >= 2 ? 5 : 4);
             next = switch (roll) {
                 case 0 -> SovereignAction.SLASH_A;
                 case 1 -> SovereignAction.SLASH_B;
                 case 2 -> SovereignAction.CROSS;
-                case 3 -> phase >= 2 ? SovereignAction.DIVE : SovereignAction.LUNGE;
-                default -> SovereignAction.DIVE;
+                case 3 -> canUseAirAttacks ? SovereignAction.DIVE : SovereignAction.LUNGE;
+                default -> canUseAirAttacks ? SovereignAction.DIVE : SovereignAction.LUNGE;
             };
         }
         attacksSinceLaser++;
@@ -732,7 +814,7 @@ public class AbyssalSovereign extends Monster {
             }
             case LASER -> {
                 trackTarget(target, 8.0F);
-                if (getPhase() >= 2) {
+                if (getPhase() >= 2 && groundedRecoveryTicks <= 0) {
                     flyToward(Vec3.atCenterOf(arenaPos().above(7)), 0.35);
                 }
                 if (t == 18) {
@@ -885,7 +967,7 @@ public class AbyssalSovereign extends Monster {
         setNoGravity(false);
         int t = actionTicks;
         double radius = 9.0;
-        if (t > 30) {
+        if (t > 30 && onGround()) {
             for (int i = 0; i < 14; i++) {
                 double a = random.nextDouble() * Math.PI * 2;
                 double r = radius * Math.sqrt(random.nextDouble());
@@ -1214,6 +1296,8 @@ public class AbyssalSovereign extends Monster {
         camera.setInvisible(true);
         camera.setNoGravity(true);
         camera.setSilent(true);
+        camera.setCustomName(Component.literal(CINEMATIC_CAMERA_NAME));
+        camera.setCustomNameVisible(false);
         if (!level.addFreshEntity(camera)) {
             return;
         }
