@@ -47,9 +47,11 @@
 - Рисовать текстуру можно и вручную в любом редакторе (256×256, UV из `SovereignLayer.java`).
 
 ### Разовый экспорт в Blockbench
-- Запустите `.\gradlew.bat exportSovereignBlockbench` (Windows) или `./gradlew exportSovereignBlockbench` (Linux/macOS). Python 3 должен быть доступен как `python`.
-- Откройте `run/mod-assets/abyssal_sovereign.bbmodel` через **File → Open Model** в Blockbench. Это редактируемый проект Modded Entity: иерархия костей, кубы, позиции/размеры, повороты и UV для текстуры 256×256; PNG текстуры встроен в файл.
-- Экспорт — снимок текущего `tools/boss/model_spec.py`, той же спецификации, из которой `gen_tex.py` создаёт `SovereignLayer.java` и UV-раскладку. Gradle не перезаписывает существующий файл, поэтому ручные правки в Blockbench сохраняются. Чтобы намеренно получить свежий снимок, сначала удалите старый `.bbmodel`, затем повторите команду.
+- Запустите `.\gradlew.bat exportSovereignPhaseModels` (Windows) или `./gradlew exportSovereignPhaseModels` (Linux/macOS). Python 3 должен быть доступен как `python`.
+- Задача один раз создаёт в `run/mod-assets/` три проекта: `abyssal_sovereign_phase1.bbmodel`, `abyssal_sovereign_phase2.bbmodel` и `abyssal_sovereign_phase3.bbmodel`. Откройте любой через **File → Open Model** в Blockbench.
+- Файлы фаз 1 и 2 независимы для редактирования, но сейчас имеют одинаковый видимый набор геометрии, как и в игре. В фазе 3 дополнительно присутствуют драконьи крылья, хвост, морда, челюсть и рога — в фазах 1/2 их кубы исключены. Во всех трёх сохранены одинаковые имена и иерархия костей, включая пустые кости скрытых частей, чтобы общие анимации находили все треки.
+- Во все проекты встроена текстура 256×256 и импортированы анимации `sovereign_*.json`; их можно выбирать и прокручивать на Blockbench timeline. Углы/позиции переведены из координат Java-анимаций в формат проекта Blockbench.
+- Экспорт строится из `tools/boss/model_spec.py`, общей UV-раскладки и существующих анимаций. Задача не перезаписывает существующие `.bbmodel`, сохраняя внесённые вручную изменения. Чтобы обновить отдельную фазу, удалите только её файл и повторите задачу.
 - Изменения в `.bbmodel` сами по себе не меняют игру. Чтобы применить геометрию, перенесите нужные pivot/rotation/cube/UV обратно в `tools/boss/model_spec.py` и запустите `python tools/boss/gen_tex.py`; проверьте diff `SovereignLayer.java` и текстуры.
 
 ## Идеи для дальнейших улучшений
