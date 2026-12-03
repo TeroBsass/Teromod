@@ -22,7 +22,7 @@ public enum SovereignAction {
     STOMP("stomp", 24),
     STAGGER("stagger", 40),
     SPAWN("spawn", 60),
-    ROOF_SLASH("roof_slash", 80),
+    ROOF_SLASH("roof_slash", 60),
     DEATH("death", 70);
 
     public final String animation;

@@ -66,10 +66,10 @@ import org.jspecify.annotations.Nullable;
 public class AbyssalSovereign extends Monster {
     /** The temple's roof starts this many blocks above the altar block. */
     public static final int ROOF_REL_Y = 10;
-    private static final int[] ROOF_SLASH_OFFSETS = {-14, -8, -2, 4, 10, 16};
-    private static final int ROOF_SLASH_FIRST_TICK = 16;
-    private static final int ROOF_SLASH_INTERVAL = 10;
-    private static final int ROOF_SLASH_TRAIL_TICKS = 3;
+    private static final int[] ROOF_SLASH_OFFSETS = {-14, -5, 5, 14};
+    private static final int ROOF_SLASH_FIRST_TICK = 10;
+    private static final int ROOF_SLASH_INTERVAL = 15;
+    private static final int ROOF_SLASH_TRAIL_TICKS = 2;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.INT);
@@ -1126,21 +1126,20 @@ public class AbyssalSovereign extends Monster {
         int nextPhase = getPhase() + 1;
         if (nextPhase == 2) {
             setNoGravity(true);
-            BlockPos center = arenaPos();
-            int positionIndex = t <= ROOF_SLASH_FIRST_TICK ? 0
-                    : Math.min(ROOF_SLASH_OFFSETS.length,
-                            (t - ROOF_SLASH_FIRST_TICK - 1) / ROOF_SLASH_INTERVAL + 1);
-            int offset = positionIndex < ROOF_SLASH_OFFSETS.length ? ROOF_SLASH_OFFSETS[positionIndex] : 22;
-            Vec3 roofPosition = roofLongAxisZ
-                    ? new Vec3(center.getX() + 0.5, center.getY() + ROOF_REL_Y - 3.0, center.getZ() + offset - 2.5)
-                    : new Vec3(center.getX() + offset - 2.5, center.getY() + ROOF_REL_Y - 3.0, center.getZ() + 0.5);
-            flyToward(roofPosition, 2.8);
             float slashYaw = roofLongAxisZ ? 0.0F : -90.0F;
-            setYRot(slashYaw);
-            setYBodyRot(slashYaw);
-            setYHeadRot(slashYaw);
+            if (t < ROOF_SLASH_FIRST_TICK - 4) {
+                BlockPos center = arenaPos();
+                Vec3 roofPosition = Vec3.atCenterOf(center).add(0, ROOF_REL_Y - 3.0, 0);
+                flyToward(roofPosition, 2.8);
+                setYRot(slashYaw);
+                setYBodyRot(slashYaw);
+                setYHeadRot(slashYaw);
+            }
             for (int slash = 0; slash < ROOF_SLASH_OFFSETS.length; slash++) {
                 int impactTick = ROOF_SLASH_FIRST_TICK + slash * ROOF_SLASH_INTERVAL;
+                if (t == impactTick - 4) {
+                    teleportOverRoof(level, slash);
+                }
                 int trailStart = impactTick - ROOF_SLASH_TRAIL_TICKS;
                 if (t >= trailStart && t <= impactTick) {
                     int progress = t - trailStart + 1;
@@ -1183,6 +1182,26 @@ public class AbyssalSovereign extends Monster {
     }
 
     // ---- roof slashes
+
+    private void teleportOverRoof(ServerLevel level, int slash) {
+        level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 36, 0.6, 1.0, 0.6, 0.4);
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 2.5F, 0.7F);
+        BlockPos center = arenaPos();
+        int offset = ROOF_SLASH_OFFSETS[slash];
+        double x = roofLongAxisZ ? center.getX() + 0.5 : center.getX() + offset - 2.5;
+        double z = roofLongAxisZ ? center.getZ() + offset - 2.5 : center.getZ() + 0.5;
+        double y = center.getY() + ROOF_REL_Y - 3.0;
+        setPos(x, y, z);
+        setDeltaMovement(Vec3.ZERO);
+        fallDistance = 0;
+        float yaw = roofLongAxisZ ? 0.0F : -90.0F;
+        setYRot(yaw);
+        setYBodyRot(yaw);
+        setYHeadRot(yaw);
+        level.sendParticles(ParticleTypes.PORTAL, x, y + 1.5, z, 48, 0.7, 1.0, 0.7, 0.5);
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL, x, y + 1.5, z, 20, 0.45, 0.8, 0.45, 0.1);
+        level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 2.5F, 0.85F + slash * 0.05F);
+    }
 
     private boolean findRoofLongAxisZ(ServerLevel level, BlockPos center) {
         int minX = center.getX() + 24;
