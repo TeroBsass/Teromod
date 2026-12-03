@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
@@ -70,6 +72,8 @@ public class AbyssalSovereign extends Monster {
     private static final int ROOF_SLASH_FIRST_TICK = 10;
     private static final int ROOF_SLASH_INTERVAL = 15;
     private static final int ROOF_SLASH_TRAIL_TICKS = 2;
+    private static final int ROOF_SLASH_DEPTH = 3;
+    private static final int ROOF_ROAR_TICK = 60;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.INT);
@@ -101,6 +105,8 @@ public class AbyssalSovereign extends Monster {
     private float shield;
     private boolean blinkQueued;
     private boolean roofLongAxisZ = true;
+    private @Nullable ArmorStand cinematicCamera;
+    private final List<ServerPlayer> cinematicViewers = new ArrayList<>();
     private @Nullable BlockPos arena;
     private @Nullable LivingEntity parryAttacker;
     private int roofBlocksCut;
@@ -241,6 +247,9 @@ public class AbyssalSovereign extends Monster {
 
     @Override
     public void remove(Entity.RemovalReason reason) {
+        if (level() instanceof ServerLevel level) {
+            endCinematicCamera(level);
+        }
         bossEvent.removeAllPlayers();
         super.remove(reason);
     }
@@ -365,6 +374,9 @@ public class AbyssalSovereign extends Monster {
     public void die(DamageSource source) {
         super.die(source);
         if (!level().isClientSide()) {
+            if (level() instanceof ServerLevel level) {
+                endCinematicCamera(level);
+            }
             setAction(SovereignAction.DEATH);
             fireballs.clear();
             strikes.clear();
@@ -1114,8 +1126,11 @@ public class AbyssalSovereign extends Monster {
         if (level() instanceof ServerLevel level) {
             if (transitionAction == SovereignAction.ROOF_SLASH) {
                 roofLongAxisZ = findRoofLongAxisZ(level, arenaPos());
+                startCinematicCamera(level);
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_STARE, SoundSource.HOSTILE, 3.0F, 0.65F);
+            } else {
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 6.0F, 0.5F);
             }
-            level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 6.0F, 0.5F);
         }
     }
 
@@ -1150,6 +1165,12 @@ public class AbyssalSovereign extends Monster {
                     break;
                 }
             }
+            if (t == ROOF_ROAR_TICK) {
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL,
+                        SoundSource.HOSTILE, 7.0F, 0.65F);
+                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.5, getZ(), 2, 0.5, 0.5, 0.5, 0);
+                level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 60, 1.1, 1.5, 1.1, 0.6);
+            }
         } else if (t < 40) {
             setNoGravity(true);
             setDeltaMovement(0, 0.06, 0);
@@ -1164,6 +1185,7 @@ public class AbyssalSovereign extends Monster {
             gust(level);
         }
         if (transitionTicks <= 0) {
+            endCinematicCamera(level);
             applyPhaseStats(nextPhase);
             setHealth(getMaxHealth());
             setAction(SovereignAction.NONE);
@@ -1178,6 +1200,52 @@ public class AbyssalSovereign extends Monster {
             dir = dir.lengthSqr() > 1.0E-4 ? dir.normalize() : new Vec3(1, 0, 0);
             e.setDeltaMovement(dir.x * 2.2, 0.9, dir.z * 2.2);
             syncMotion(e);
+        }
+    }
+
+    private void startCinematicCamera(ServerLevel level) {
+        BlockPos center = arenaPos();
+        double x = center.getX() - 28.0;
+        double y = center.getY() + ROOF_REL_Y + 12.0;
+        double z = center.getZ() - 30.0;
+        double targetX = center.getX() + 0.5;
+        double targetY = center.getY() + ROOF_REL_Y + 1.5;
+        double targetZ = center.getZ() + 0.5;
+        double dx = targetX - x;
+        double dy = targetY - (y + 1.6);
+        double dz = targetZ - z;
+        float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+        float pitch = (float) (-Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * (180.0 / Math.PI));
+        ArmorStand camera = new ArmorStand(level, x, y, z);
+        camera.setInvisible(true);
+        camera.setNoGravity(true);
+        camera.setSilent(true);
+        camera.setYRot(yaw);
+        camera.setYBodyRot(yaw);
+        camera.setYHeadRot(yaw);
+        camera.setXRot(pitch);
+        if (!level.addFreshEntity(camera)) {
+            return;
+        }
+        cinematicCamera = camera;
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(targetX, targetY, targetZ) <= 64.0 * 64.0) {
+                cinematicViewers.add(player);
+                player.connection.send(new ClientboundSetCameraPacket(camera));
+            }
+        }
+    }
+
+    private void endCinematicCamera(ServerLevel level) {
+        for (ServerPlayer player : cinematicViewers) {
+            if (!player.isRemoved() && player.level() == level) {
+                player.connection.send(new ClientboundSetCameraPacket(player));
+            }
+        }
+        cinematicViewers.clear();
+        if (cinematicCamera != null) {
+            cinematicCamera.discard();
+            cinematicCamera = null;
         }
     }
 
@@ -1228,7 +1296,7 @@ public class AbyssalSovereign extends Monster {
         int limit = Config.BOSS_DEBRIS_LIMIT.get();
         for (int y = center.getY() + ROOF_REL_Y; y <= center.getY() + ROOF_REL_Y + 8; y++) {
             for (int across = -17; across <= 17; across++) {
-                for (int depth = -1; depth <= 1; depth++) {
+                for (int depth = -ROOF_SLASH_DEPTH; depth <= ROOF_SLASH_DEPTH; depth++) {
                     if (roofBlocksCut >= limit) {
                         return;
                     }
@@ -1247,14 +1315,18 @@ public class AbyssalSovereign extends Monster {
                     }
                     FallingBlockEntity block = FallingBlockEntity.fall(level, pos, state);
                     block.dropItem = false;
-                    double kickDirection = slash % 2 == 0 ? 1.0 : -1.0;
-                    double outward = ((roofLongAxisZ ? pos.getX() : pos.getZ()) + 0.5
-                            - (roofLongAxisZ ? center.getX() : center.getZ())) * 0.025;
-                    block.setDeltaMovement(roofLongAxisZ ? outward + (random.nextDouble() - 0.5) * 0.25
-                                    : kickDirection * (0.65 + random.nextDouble() * 0.5),
+                    double outwardX = pos.getX() + 0.5 - (center.getX() + 0.5);
+                    double outwardZ = pos.getZ() + 0.5 - (center.getZ() + 0.5);
+                    double outwardLength = Math.sqrt(outwardX * outwardX + outwardZ * outwardZ);
+                    if (outwardLength < 0.1) {
+                        outwardZ = roofLongAxisZ ? (slash % 2 == 0 ? 1.0 : -1.0) : 0.0;
+                        outwardX = roofLongAxisZ ? 0.0 : (slash % 2 == 0 ? 1.0 : -1.0);
+                        outwardLength = 1.0;
+                    }
+                    double debrisSpeed = 1.7 + random.nextDouble() * 0.7;
+                    block.setDeltaMovement(outwardX / outwardLength * debrisSpeed + (random.nextDouble() - 0.5) * 0.2,
                             0.35 + random.nextDouble() * 0.55,
-                            roofLongAxisZ ? kickDirection * (0.65 + random.nextDouble() * 0.5)
-                                    : outward + (random.nextDouble() - 0.5) * 0.25);
+                            outwardZ / outwardLength * debrisSpeed + (random.nextDouble() - 0.5) * 0.2);
                     syncMotion(block);
                     roofBlocksCut++;
                 }
@@ -1269,23 +1341,29 @@ public class AbyssalSovereign extends Monster {
         int firstAcross = acrossDirection < 0 ? 16 : -16;
         int visibleWidth = 32 * progress / (ROOF_SLASH_TRAIL_TICKS + 1);
         int lastAcross = firstAcross + acrossDirection * visibleWidth;
-        for (int across = firstAcross; acrossDirection < 0 ? across >= lastAcross : across <= lastAcross;
-                across += acrossDirection * 2) {
-            int x = roofLongAxisZ ? center.getX() + across : slice;
-            int z = roofLongAxisZ ? slice : center.getZ() + across;
-            int roofHeight = ROOF_REL_Y + 8 - Math.abs(across) / 2;
-            double y = center.getY() + roofHeight + 0.7;
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK, x + 0.5, y, z + 0.5, 1, 0, 0, 0, 0);
-            if (across % 4 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD, x + 0.5, y, z + 0.5, 5, 0.15, 0.15, 0.5, 0.04);
-                level.sendParticles(ParticleTypes.CRIT, x + 0.5, y, z + 0.5, 4, 0.2, 0.1, 0.4, 0.12);
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL, x + 0.5, y, z + 0.5, 3, 0.12, 0.1, 0.35, 0.08);
+        for (int depth : new int[] {-ROOF_SLASH_DEPTH, 0, ROOF_SLASH_DEPTH}) {
+            for (int across = firstAcross; acrossDirection < 0 ? across >= lastAcross : across <= lastAcross;
+                    across += acrossDirection * 2) {
+                int x = roofLongAxisZ ? center.getX() + across : slice + depth;
+                int z = roofLongAxisZ ? slice + depth : center.getZ() + across;
+                int roofHeight = ROOF_REL_Y + 8 - Math.abs(across) / 2;
+                double y = center.getY() + roofHeight + 0.7;
+                level.sendParticles(ParticleTypes.SWEEP_ATTACK, x + 0.5, y, z + 0.5, 1, 0, 0, 0, 0);
+                if (across % 4 == 0) {
+                    level.sendParticles(ParticleTypes.END_ROD, x + 0.5, y, z + 0.5, 5, 0.15, 0.15, 0.5, 0.04);
+                    level.sendParticles(ParticleTypes.CRIT, x + 0.5, y, z + 0.5, 4, 0.2, 0.1, 0.4, 0.12);
+                    level.sendParticles(ParticleTypes.REVERSE_PORTAL, x + 0.5, y, z + 0.5, 3, 0.12, 0.1, 0.35, 0.08);
+                }
             }
         }
         int tipX = roofLongAxisZ ? center.getX() + lastAcross : slice;
         int tipZ = roofLongAxisZ ? slice : center.getZ() + lastAcross;
         double tipY = center.getY() + ROOF_REL_Y + 8.0 - Math.abs(lastAcross) / 2.0 + 0.7;
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, tipX + 0.5, tipY, tipZ + 0.5, 10, 0.2, 0.2, 0.3, 0.08);
+        for (int depth : new int[] {-ROOF_SLASH_DEPTH, 0, ROOF_SLASH_DEPTH}) {
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    (roofLongAxisZ ? tipX : tipX + depth) + 0.5, tipY,
+                    (roofLongAxisZ ? tipZ + depth : tipZ) + 0.5, 10, 0.2, 0.2, 0.3, 0.08);
+        }
         if (progress == ROOF_SLASH_TRAIL_TICKS + 1) {
             double soundX = roofLongAxisZ ? center.getX() + 0.5 : slice + 0.5;
             double soundZ = roofLongAxisZ ? slice + 0.5 : center.getZ() + 0.5;
