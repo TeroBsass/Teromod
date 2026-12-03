@@ -44,6 +44,8 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -64,6 +66,10 @@ import org.jspecify.annotations.Nullable;
 public class AbyssalSovereign extends Monster {
     /** The temple's roof starts this many blocks above the altar block. */
     public static final int ROOF_REL_Y = 10;
+    private static final int[] ROOF_SLASH_OFFSETS = {-14, -8, -2, 4, 10, 16};
+    private static final int ROOF_SLASH_FIRST_TICK = 16;
+    private static final int ROOF_SLASH_INTERVAL = 10;
+    private static final int ROOF_SLASH_TRAIL_TICKS = 3;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(AbyssalSovereign.class, EntityDataSerializers.INT);
@@ -94,6 +100,7 @@ public class AbyssalSovereign extends Monster {
     private int attacksSinceLaser;
     private float shield;
     private boolean blinkQueued;
+    private boolean roofLongAxisZ = true;
     private @Nullable BlockPos arena;
     private @Nullable LivingEntity parryAttacker;
     private int roofBlocksCut;
@@ -1105,6 +1112,9 @@ public class AbyssalSovereign extends Monster {
         }
         setAction(transitionAction);
         if (level() instanceof ServerLevel level) {
+            if (transitionAction == SovereignAction.ROOF_SLASH) {
+                roofLongAxisZ = findRoofLongAxisZ(level, arenaPos());
+            }
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 6.0F, 0.5F);
         }
     }
@@ -1116,13 +1126,30 @@ public class AbyssalSovereign extends Monster {
         int nextPhase = getPhase() + 1;
         if (nextPhase == 2) {
             setNoGravity(true);
-            if (t < 36) {
-                Vec3 roofPosition = Vec3.atCenterOf(arenaPos()).add(0, ROOF_REL_Y - 3.0, 0);
-                flyToward(roofPosition, 1.0);
-            } else if (t <= 126 && (t - 36) % 18 == 0) {
-                int slash = (t - 36) / 18;
-                cutRoofSlice(level, slash);
-                roofSlashEffects(level, slash);
+            BlockPos center = arenaPos();
+            int positionIndex = t <= ROOF_SLASH_FIRST_TICK ? 0
+                    : Math.min(ROOF_SLASH_OFFSETS.length,
+                            (t - ROOF_SLASH_FIRST_TICK - 1) / ROOF_SLASH_INTERVAL + 1);
+            int offset = positionIndex < ROOF_SLASH_OFFSETS.length ? ROOF_SLASH_OFFSETS[positionIndex] : 22;
+            Vec3 roofPosition = roofLongAxisZ
+                    ? new Vec3(center.getX() + 0.5, center.getY() + ROOF_REL_Y - 3.0, center.getZ() + offset - 2.5)
+                    : new Vec3(center.getX() + offset - 2.5, center.getY() + ROOF_REL_Y - 3.0, center.getZ() + 0.5);
+            flyToward(roofPosition, 2.8);
+            float slashYaw = roofLongAxisZ ? 0.0F : -90.0F;
+            setYRot(slashYaw);
+            setYBodyRot(slashYaw);
+            setYHeadRot(slashYaw);
+            for (int slash = 0; slash < ROOF_SLASH_OFFSETS.length; slash++) {
+                int impactTick = ROOF_SLASH_FIRST_TICK + slash * ROOF_SLASH_INTERVAL;
+                int trailStart = impactTick - ROOF_SLASH_TRAIL_TICKS;
+                if (t >= trailStart && t <= impactTick) {
+                    int progress = t - trailStart + 1;
+                    roofSlashEffects(level, slash, progress);
+                    if (t == impactTick) {
+                        cutRoofSlice(level, slash);
+                    }
+                    break;
+                }
             }
         } else if (t < 40) {
             setNoGravity(true);
@@ -1133,13 +1160,9 @@ public class AbyssalSovereign extends Monster {
         if (nextPhase == 3 && t % 4 == 0) {
             getAttribute(Attributes.SCALE).setBaseValue(1.0 + 0.55 * t / 60.0);
         }
-        if (t == 24) {
-            if (nextPhase == 2) {
-                level.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 4.0F, 0.45F);
-            } else {
-                level.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 6.0F, 0.5F);
-                gust(level);
-            }
+        if (nextPhase == 3 && t == 24) {
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 6.0F, 0.5F);
+            gust(level);
         }
         if (transitionTicks <= 0) {
             applyPhaseStats(nextPhase);
@@ -1161,29 +1184,58 @@ public class AbyssalSovereign extends Monster {
 
     // ---- roof slashes
 
+    private boolean findRoofLongAxisZ(ServerLevel level, BlockPos center) {
+        int minX = center.getX() + 24;
+        int maxX = center.getX() - 24;
+        int minZ = center.getZ() + 24;
+        int maxZ = center.getZ() - 24;
+        int y = center.getY() + ROOF_REL_Y;
+        for (int x = center.getX() - 24; x <= center.getX() + 24; x++) {
+            for (int z = center.getZ() - 24; z <= center.getZ() + 24; z++) {
+                if (!level.getBlockState(new BlockPos(x, y, z)).isAir()) {
+                    minX = Math.min(minX, x);
+                    maxX = Math.max(maxX, x);
+                    minZ = Math.min(minZ, z);
+                    maxZ = Math.max(maxZ, z);
+                }
+            }
+        }
+        return maxZ - minZ >= maxX - minX;
+    }
+
     private void cutRoofSlice(ServerLevel level, int slash) {
         BlockPos center = arenaPos();
-        int[] offsets = {-18, -11, -4, 4, 11, 18};
-        int sliceZ = center.getZ() + offsets[slash];
+        int slice = (roofLongAxisZ ? center.getZ() : center.getX()) + ROOF_SLASH_OFFSETS[slash];
         int limit = Config.BOSS_DEBRIS_LIMIT.get();
         for (int y = center.getY() + ROOF_REL_Y; y <= center.getY() + ROOF_REL_Y + 8; y++) {
-            for (int x = center.getX() - 17; x <= center.getX() + 17; x++) {
-                for (int z = sliceZ - 1; z <= sliceZ + 1; z++) {
+            for (int across = -17; across <= 17; across++) {
+                for (int depth = -1; depth <= 1; depth++) {
                     if (roofBlocksCut >= limit) {
                         return;
                     }
-                    BlockPos pos = new BlockPos(x, y, z);
+                    BlockPos pos = roofLongAxisZ
+                            ? new BlockPos(center.getX() + across, y, slice + depth)
+                            : new BlockPos(slice + depth, y, center.getZ() + across);
                     BlockState state = level.getBlockState(pos);
                     if (state.isAir() || state.getDestroySpeed(level, pos) < 0) {
                         continue;
                     }
+                    if (random.nextFloat() < 0.4F) {
+                        level.levelEvent(2001, pos, Block.getId(state));
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                        roofBlocksCut++;
+                        continue;
+                    }
                     FallingBlockEntity block = FallingBlockEntity.fall(level, pos, state);
                     block.dropItem = false;
-                    double side = slash % 2 == 0 ? 1.0 : -1.0;
-                    double outwardX = (pos.getX() + 0.5 - center.getX()) * 0.025;
-                    block.setDeltaMovement(outwardX + (random.nextDouble() - 0.5) * 0.25,
+                    double kickDirection = slash % 2 == 0 ? 1.0 : -1.0;
+                    double outward = ((roofLongAxisZ ? pos.getX() : pos.getZ()) + 0.5
+                            - (roofLongAxisZ ? center.getX() : center.getZ())) * 0.025;
+                    block.setDeltaMovement(roofLongAxisZ ? outward + (random.nextDouble() - 0.5) * 0.25
+                                    : kickDirection * (0.65 + random.nextDouble() * 0.5),
                             0.35 + random.nextDouble() * 0.55,
-                            side * (0.65 + random.nextDouble() * 0.5));
+                            roofLongAxisZ ? kickDirection * (0.65 + random.nextDouble() * 0.5)
+                                    : outward + (random.nextDouble() - 0.5) * 0.25);
                     syncMotion(block);
                     roofBlocksCut++;
                 }
@@ -1191,23 +1243,37 @@ public class AbyssalSovereign extends Monster {
         }
     }
 
-    private void roofSlashEffects(ServerLevel level, int slash) {
+    private void roofSlashEffects(ServerLevel level, int slash, int progress) {
         BlockPos center = arenaPos();
-        int[] offsets = {-18, -11, -4, 4, 11, 18};
-        int sliceZ = center.getZ() + offsets[slash];
-        for (int x = center.getX() - 16; x <= center.getX() + 16; x++) {
-            int roofHeight = ROOF_REL_Y + 8 - Math.abs(x - center.getX()) / 2;
+        int slice = (roofLongAxisZ ? center.getZ() : center.getX()) + ROOF_SLASH_OFFSETS[slash];
+        int acrossDirection = roofLongAxisZ ? -1 : 1;
+        int firstAcross = acrossDirection < 0 ? 16 : -16;
+        int visibleWidth = 32 * progress / (ROOF_SLASH_TRAIL_TICKS + 1);
+        int lastAcross = firstAcross + acrossDirection * visibleWidth;
+        for (int across = firstAcross; acrossDirection < 0 ? across >= lastAcross : across <= lastAcross;
+                across += acrossDirection * 2) {
+            int x = roofLongAxisZ ? center.getX() + across : slice;
+            int z = roofLongAxisZ ? slice : center.getZ() + across;
+            int roofHeight = ROOF_REL_Y + 8 - Math.abs(across) / 2;
             double y = center.getY() + roofHeight + 0.7;
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK, x + 0.5, y, sliceZ + 0.5, 1, 0, 0, 0, 0);
-            if ((x - center.getX()) % 4 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD, x + 0.5, y, sliceZ + 0.5, 5, 0.15, 0.15, 0.5, 0.04);
-                level.sendParticles(ParticleTypes.CRIT, x + 0.5, y, sliceZ + 0.5, 4, 0.2, 0.1, 0.4, 0.12);
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL, x + 0.5, y, sliceZ + 0.5, 3, 0.12, 0.1, 0.35, 0.08);
+            level.sendParticles(ParticleTypes.SWEEP_ATTACK, x + 0.5, y, z + 0.5, 1, 0, 0, 0, 0);
+            if (across % 4 == 0) {
+                level.sendParticles(ParticleTypes.END_ROD, x + 0.5, y, z + 0.5, 5, 0.15, 0.15, 0.5, 0.04);
+                level.sendParticles(ParticleTypes.CRIT, x + 0.5, y, z + 0.5, 4, 0.2, 0.1, 0.4, 0.12);
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL, x + 0.5, y, z + 0.5, 3, 0.12, 0.1, 0.35, 0.08);
             }
         }
-        level.playSound(null, center.getX() + 0.5, center.getY() + ROOF_REL_Y + 8.0, sliceZ + 0.5,
-                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 5.0F, 0.55F + slash * 0.04F);
-        level.playSound(null, center.getX() + 0.5, center.getY() + ROOF_REL_Y + 8.0, sliceZ + 0.5,
-                SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.4F, 1.4F);
+        int tipX = roofLongAxisZ ? center.getX() + lastAcross : slice;
+        int tipZ = roofLongAxisZ ? slice : center.getZ() + lastAcross;
+        double tipY = center.getY() + ROOF_REL_Y + 8.0 - Math.abs(lastAcross) / 2.0 + 0.7;
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL, tipX + 0.5, tipY, tipZ + 0.5, 10, 0.2, 0.2, 0.3, 0.08);
+        if (progress == ROOF_SLASH_TRAIL_TICKS + 1) {
+            double soundX = roofLongAxisZ ? center.getX() + 0.5 : slice + 0.5;
+            double soundZ = roofLongAxisZ ? slice + 0.5 : center.getZ() + 0.5;
+            level.playSound(null, soundX, center.getY() + ROOF_REL_Y + 8.0, soundZ,
+                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 5.0F, 0.8F + slash * 0.03F);
+            level.playSound(null, soundX, center.getY() + ROOF_REL_Y + 8.0, soundZ,
+                    SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.4F, 1.4F);
+        }
     }
 }
