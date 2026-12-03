@@ -167,17 +167,22 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
 
-tasks.register('exportSovereignBlockbench', Exec) {
+tasks.register('exportSovereignPhaseModels', Exec) {
     group = 'modding'
-    description = 'Export the Sovereign model once as an editable Blockbench project.'
-    def outputFile = layout.projectDirectory.file('run/mod-assets/abyssal_sovereign.bbmodel')
+    description = 'Export three phase-specific Sovereign models for Blockbench without overwriting existing files.'
+    def outputFiles = (1..3).collect {
+        layout.projectDirectory.file("run/mod-assets/abyssal_sovereign_phase${it}.bbmodel")
+    }
     inputs.files(
             'tools/boss/export_blockbench.py',
             'tools/boss/model_spec.py',
             'src/main/resources/assets/teromod/textures/entity/abyssal_sovereign.png'
     )
-    outputs.file(outputFile)
-    onlyIf { !outputFile.asFile.exists() }
+    inputs.files(fileTree('src/main/resources/assets/teromod/neoforge/animations/entity') {
+        include 'sovereign_*.json'
+    })
+    outputs.files(outputFiles)
+    onlyIf { outputFiles.any { !it.asFile.exists() } }
     commandLine 'python', file('tools/boss/export_blockbench.py').absolutePath
 }
 
