@@ -51,7 +51,7 @@ public class Config {
             .comment("Whether boss hits apply Wither/Weakness/etc. (an enchanted chestplate protects from them).")
             .define("boss.effects", true);
     public static final ModConfigSpec.IntValue BOSS_DEBRIS_LIMIT = BUILDER
-            .comment("Maximum number of temple roof blocks that fly apart when the boss enters phase 2.")
+            .comment("Maximum number of temple roof blocks sliced away during the phase 2 transition.")
             .defineInRange("boss.debrisLimit", 2400, 0, 20000);
     public static final ModConfigSpec.IntValue BOSS_XP = BUILDER
             .comment("Experience dropped when the boss dies.")
