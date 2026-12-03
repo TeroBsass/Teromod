@@ -167,6 +167,20 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
 
+tasks.register('exportSovereignBlockbench', Exec) {
+    group = 'modding'
+    description = 'Export the Sovereign model once as an editable Blockbench project.'
+    def outputFile = layout.projectDirectory.file('run/mod-assets/abyssal_sovereign.bbmodel')
+    inputs.files(
+            'tools/boss/export_blockbench.py',
+            'tools/boss/model_spec.py',
+            'src/main/resources/assets/teromod/textures/entity/abyssal_sovereign.png'
+    )
+    outputs.file(outputFile)
+    onlyIf { !outputFile.asFile.exists() }
+    commandLine 'python', file('tools/boss/export_blockbench.py').absolutePath
+}
+
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
 idea {
     module {
