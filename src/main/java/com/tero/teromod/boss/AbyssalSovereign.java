@@ -1,8 +1,6 @@
 package com.tero.teromod.boss;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 
 import com.tero.teromod.Config;
@@ -98,7 +96,7 @@ public class AbyssalSovereign extends Monster {
     private boolean blinkQueued;
     private @Nullable BlockPos arena;
     private @Nullable LivingEntity parryAttacker;
-    private final Deque<BlockPos> roofQueue = new ArrayDeque<>();
+    private int roofBlocksCut;
     private final List<Fireball> fireballs = new ArrayList<>();
     private final List<Zone> zones = new ArrayList<>();
     private final List<Strike> strikes = new ArrayList<>();
@@ -415,7 +413,6 @@ public class AbyssalSovereign extends Monster {
 
     private void serverTick(ServerLevel level) {
         updateBossBar();
-        tickDebris(level);
         tickFireballs(level);
         tickZones(level);
         tickStrikes(level);
@@ -749,7 +746,7 @@ public class AbyssalSovereign extends Monster {
                 }
                 if (t >= action.length) endAction();
             }
-            case ROAR, SPAWN, DEATH, NONE -> {
+            case ROAR, ROOF_SLASH, SPAWN, DEATH, NONE -> {
             }
         }
     }
@@ -1098,11 +1095,15 @@ public class AbyssalSovereign extends Monster {
     }
 
     private void beginTransition() {
-        transitionTicks = SovereignAction.ROAR.length;
+        SovereignAction transitionAction = getPhase() == 1 ? SovereignAction.ROOF_SLASH : SovereignAction.ROAR;
+        transitionTicks = transitionAction.length;
         fireballs.clear();
         strikes.clear();
         shield = 0;
-        setAction(SovereignAction.ROAR);
+        if (transitionAction == SovereignAction.ROOF_SLASH) {
+            roofBlocksCut = 0;
+        }
+        setAction(transitionAction);
         if (level() instanceof ServerLevel level) {
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 6.0F, 0.5F);
         }
@@ -1110,23 +1111,34 @@ public class AbyssalSovereign extends Monster {
 
     private void tickTransition(ServerLevel level) {
         transitionTicks--;
-        int t = SovereignAction.ROAR.length - transitionTicks;
+        int t = action.length - transitionTicks;
         stopMoving();
         int nextPhase = getPhase() + 1;
-        // rise a little during the roar
-        if (t < 40) {
+        if (nextPhase == 2) {
+            setNoGravity(true);
+            if (t < 36) {
+                Vec3 roofPosition = Vec3.atCenterOf(arenaPos()).add(0, ROOF_REL_Y - 3.0, 0);
+                flyToward(roofPosition, 1.0);
+            } else if (t <= 126 && (t - 36) % 18 == 0) {
+                int slash = (t - 36) / 18;
+                cutRoofSlice(level, slash);
+                roofSlashEffects(level, slash);
+            }
+        } else if (t < 40) {
             setNoGravity(true);
             setDeltaMovement(0, 0.06, 0);
         }
-        level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), 40, 1.2, 1.8, 1.2, 1.0);
+        int transitionParticleCount = nextPhase == 2 ? 14 : 40;
+        level.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.5, getZ(), transitionParticleCount, 1.2, 1.8, 1.2, 1.0);
         if (nextPhase == 3 && t % 4 == 0) {
             getAttribute(Attributes.SCALE).setBaseValue(1.0 + 0.55 * t / 60.0);
         }
         if (t == 24) {
-            level.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 6.0F, 0.5F);
-            gust(level);
             if (nextPhase == 2) {
-                startRoofDestruction(level);
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 4.0F, 0.45F);
+            } else {
+                level.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 6.0F, 0.5F);
+                gust(level);
             }
         }
         if (transitionTicks <= 0) {
@@ -1147,47 +1159,55 @@ public class AbyssalSovereign extends Monster {
         }
     }
 
-    // ---- roof destruction
+    // ---- roof slashes
 
-    private void startRoofDestruction(ServerLevel level) {
-        BlockPos c = arenaPos();
+    private void cutRoofSlice(ServerLevel level, int slash) {
+        BlockPos center = arenaPos();
+        int[] offsets = {-18, -11, -4, 4, 11, 18};
+        int sliceZ = center.getZ() + offsets[slash];
         int limit = Config.BOSS_DEBRIS_LIMIT.get();
-        for (int y = c.getY() + ROOF_REL_Y; y <= c.getY() + ROOF_REL_Y + 18; y++) {
-            for (int x = c.getX() - 17; x <= c.getX() + 17; x++) {
-                for (int z = c.getZ() - 24; z <= c.getZ() + 24; z++) {
-                    if (roofQueue.size() >= limit) {
+        for (int y = center.getY() + ROOF_REL_Y; y <= center.getY() + ROOF_REL_Y + 8; y++) {
+            for (int x = center.getX() - 17; x <= center.getX() + 17; x++) {
+                for (int z = sliceZ - 1; z <= sliceZ + 1; z++) {
+                    if (roofBlocksCut >= limit) {
                         return;
                     }
                     BlockPos pos = new BlockPos(x, y, z);
                     BlockState state = level.getBlockState(pos);
-                    if (!state.isAir() && state.getDestroySpeed(level, pos) >= 0) {
-                        roofQueue.add(pos);
+                    if (state.isAir() || state.getDestroySpeed(level, pos) < 0) {
+                        continue;
                     }
+                    FallingBlockEntity block = FallingBlockEntity.fall(level, pos, state);
+                    block.dropItem = false;
+                    double side = slash % 2 == 0 ? 1.0 : -1.0;
+                    double outwardX = (pos.getX() + 0.5 - center.getX()) * 0.025;
+                    block.setDeltaMovement(outwardX + (random.nextDouble() - 0.5) * 0.25,
+                            0.35 + random.nextDouble() * 0.55,
+                            side * (0.65 + random.nextDouble() * 0.5));
+                    syncMotion(block);
+                    roofBlocksCut++;
                 }
             }
         }
     }
 
-    private void tickDebris(ServerLevel level) {
-        if (roofQueue.isEmpty()) {
-            return;
+    private void roofSlashEffects(ServerLevel level, int slash) {
+        BlockPos center = arenaPos();
+        int[] offsets = {-18, -11, -4, 4, 11, 18};
+        int sliceZ = center.getZ() + offsets[slash];
+        for (int x = center.getX() - 16; x <= center.getX() + 16; x++) {
+            int roofHeight = ROOF_REL_Y + 8 - Math.abs(x - center.getX()) / 2;
+            double y = center.getY() + roofHeight + 0.7;
+            level.sendParticles(ParticleTypes.SWEEP_ATTACK, x + 0.5, y, sliceZ + 0.5, 1, 0, 0, 0, 0);
+            if ((x - center.getX()) % 4 == 0) {
+                level.sendParticles(ParticleTypes.END_ROD, x + 0.5, y, sliceZ + 0.5, 5, 0.15, 0.15, 0.5, 0.04);
+                level.sendParticles(ParticleTypes.CRIT, x + 0.5, y, sliceZ + 0.5, 4, 0.2, 0.1, 0.4, 0.12);
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL, x + 0.5, y, sliceZ + 0.5, 3, 0.12, 0.1, 0.35, 0.08);
+            }
         }
-        Vec3 c = Vec3.atCenterOf(arenaPos());
-        for (int i = 0; i < 70 && !roofQueue.isEmpty(); i++) {
-            BlockPos pos = roofQueue.poll();
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir()) continue;
-            FallingBlockEntity block = FallingBlockEntity.fall(level, pos, state);
-            block.dropItem = false;
-            Vec3 out = new Vec3(pos.getX() + 0.5 - c.x, 0, pos.getZ() + 0.5 - c.z);
-            out = out.lengthSqr() > 0.01 ? out.normalize() : new Vec3(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);
-            double speed = 0.4 + random.nextDouble() * 0.9;
-            block.setDeltaMovement(out.x * speed + (random.nextDouble() - 0.5) * 0.4,
-                    0.5 + random.nextDouble() * 0.9, out.z * speed + (random.nextDouble() - 0.5) * 0.4);
-            syncMotion(block);
-        }
-        if (random.nextInt(3) == 0) {
-            level.playSound(null, c.x, c.y + ROOF_REL_Y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 3.0F, 0.6F + random.nextFloat() * 0.4F);
-        }
+        level.playSound(null, center.getX() + 0.5, center.getY() + ROOF_REL_Y + 8.0, sliceZ + 0.5,
+                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 5.0F, 0.55F + slash * 0.04F);
+        level.playSound(null, center.getX() + 0.5, center.getY() + ROOF_REL_Y + 8.0, sliceZ + 0.5,
+                SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.4F, 1.4F);
     }
 }
