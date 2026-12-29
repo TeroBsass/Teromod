@@ -1,0 +1,16 @@
+{
+  "dialog.greeting": {"sounds": []},
+  "dialog.greeting.plural": {"sounds": []},
+  "dialog.talk_1": {"sounds": []},
+  "dialog.talk_1.plural": {"sounds": []},
+  "dialog.talk_2": {"sounds": []},
+  "dialog.talk_2.plural": {"sounds": []},
+  "dialog.provoked": {"sounds": []},
+  "dialog.provoked.plural": {"sounds": []},
+  "dialog.phase2": {"sounds": []},
+  "dialog.phase2.plural": {"sounds": []},
+  "dialog.phase3": {"sounds": []},
+  "dialog.phase3.plural": {"sounds": []},
+  "dialog.death": {"sounds": []},
+  "dialog.death.plural": {"sounds": []}
+}
