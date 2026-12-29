@@ -1,23 +1,6 @@
 {
-	"format_version": "26.3",
-	"credit": "Made with Blockbench",
-	"texture_size": [4, 4],
-	"parent": "minecraft:item/generated",
-	"textures": {
-		"0": "teromod:item/nethen_spawn_egg",
-		"particle": "teromod:item/nethen_spawn_egg"
-	},
-	"elements": [
-		{
-			"from": [0, 0, 0],
-			"to": [16, 0, 16],
-			"faces": {
-				"north": {"uv": [17, 0, 33, 0], "texture": "#0"},
-				"east": {"uv": [17, 1, 33, 1], "texture": "#0"},
-				"south": {"uv": [17, 2, 33, 2], "texture": "#0"},
-				"west": {"uv": [24, 13, 31, 13], "texture": "#0"},
-				"up": {"uv": [0, 0, 16, 16], "texture": "#0"}
-			}
-		}
-	]
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "teromod:item/nethen_spawn_egg"
+  }
 }

@@ -1,0 +1,14 @@
+// Модель и анимации можно держать в geo/: при сборке они копируются туда, где их ищет GeckoLib.
+tasks.named('processResources') {
+    from('src/main/resources/assets/teromod/geo') {
+        include 'nethen.json'
+        into 'assets/teromod/geckolib/models/entity'
+        rename 'nethen\\.json', 'nethen.geo.json'
+    }
+    from('src/main/resources/assets/teromod/geo') {
+        include 'nethen.animation.json'
+        into 'assets/teromod/geckolib/animations/entity'
+    }
+    // GeckoLib-файл в папке ванильных анимаций NeoForge только сыплет ошибками в лог
+    exclude 'assets/teromod/neoforge/animations/entity/sword_master.animation.json'
+}

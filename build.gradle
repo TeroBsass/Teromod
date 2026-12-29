@@ -202,3 +202,5 @@ idea {
         downloadJavadoc = true
     }
 }
+
+apply from: 'nethen-resources.gradle'
