@@ -7,8 +7,10 @@ import com.geckolib.animation.AnimationController;
 import com.geckolib.animation.RawAnimation;
 import com.geckolib.animation.object.PlayState;
 import com.geckolib.util.GeckoLibUtil;
+import com.tero.teromod.ModPayloads;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -19,6 +21,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -29,83 +33,93 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 public class Nethen extends Monster implements GeoEntity {
-    public enum BossState { SITTING, TRANSITION, FIGHTING }
-
-    private static final double MAX_HEALTH = 400.0;
     private static final float PARRY_CHANCE = 0.25F;
-    private static final float PARRY_DAMAGE_LEFT = 0.4F; // при блоке проходит 40% урона
-    private static final int TRANSITION_TICKS = 147;     // standup + unwrapped + stace_center
+    private static final float PARRY_DAMAGE_LEFT = 0.4F;
+    private static final double JOIN_RANGE = 16;
+
     private static final EntityDataAccessor<Integer> DATA_STATE =
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_CLOTH_GONE =
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_BLINDFOLD_GONE =
+            SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.BOOLEAN);
 
-    private static final String[] ONE_SHOT = {
-            "slash", "slash_back", "overhead_cut", "rising_cut", "spin_slash",
-            "punch_jab_l", "punch_hook_l", "kick_front", "kick_spin_hook", "pair"
-    };
-
-    private static final RawAnimation SIT = RawAnimation.begin().thenLoop("sit");
-    private static final RawAnimation STAND_SEQUENCE = RawAnimation.begin().thenPlay("standup")
-            .thenPlay("unwrapped").thenPlay("stace_center").thenLoop("combat_idle");
-    private static final RawAnimation STANCE = RawAnimation.begin().thenLoop("combat_idle");
-    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
-    private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("death");
+    private static final RawAnimation SIT = RawAnimation.begin().thenLoop(BossAnimations.SIT);
+    private static final RawAnimation STAND_SEQUENCE = RawAnimation.begin()
+            .thenPlay(BossAnimations.STAND_UP).thenPlay(BossAnimations.UNWRAP)
+            .thenPlay(BossAnimations.STANCE_ENTER).thenLoop(BossAnimations.COMBAT_IDLE);
+    private static final RawAnimation STANCE = RawAnimation.begin().thenLoop(BossAnimations.COMBAT_IDLE);
+    private static final RawAnimation WALK = RawAnimation.begin().thenLoop(BossAnimations.WALK);
+    private static final RawAnimation BLINDFOLD =
+            RawAnimation.begin().thenPlayAndHold(BossAnimations.BLINDFOLD_OFF);
+    private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold(BossAnimations.DEATH);
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final ServerBossEvent bossBar;
-    private int transitionTick;
-    private int blockTicks; // сколько ещё длится блок
-    private Vec3 home;      // место, где босс сидит в первой фазе
+    private final Set<UUID> participants = new HashSet<>();
+    private final Phase1Attacks phase1 = new Phase1Attacks(this);
+    private final Phase2Attacks phase2 = new Phase2Attacks(this);
+    private final BossDialogue dialogue = new BossDialogue(this);
+
+    private float phaseHealth;
+    private float phaseMaxHealth;
+    private int stateTicks;
+    private int emptyTicks;
+    private int blockTicks;
+    private Vec3 home;
+    private boolean natural;
 
     public Nethen(EntityType<? extends Nethen> type, Level level) {
         super(type, level);
-        this.bossBar = new ServerBossEvent(Mth.createInsecureUUID(this.random), getDisplayName(),
-                BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
+        this.bossBar = new ServerBossEvent(Mth.createInsecureUUID(this.random),
+                getDisplayName(), BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
+        this.bossBar.setVisible(false);
         this.xpReward = 100;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
+        // Настоящее здоровье фаз считает BossScaling, это число роли не играет
         return Monster.createMonsterAttributes()
-                .add(Attributes.MAX_HEALTH, MAX_HEALTH)
-                .add(Attributes.MOVEMENT_SPEED, 0.22) // ноги скользят: меняйте это
-                .add(Attributes.FOLLOW_RANGE, 32.0)
+                .add(Attributes.MAX_HEALTH, 100.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.25)
+                .add(Attributes.FOLLOW_RANGE, 48.0)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
 
-    @Override
-    protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new NethenGoals.Sitting(this));
-        goalSelector.addGoal(2, new NethenGoals.Fighting(this));
-        targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
-    }
-
     // ---------- состояние ----------
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_STATE, 0);
         builder.define(DATA_CLOTH_GONE, false);
+        builder.define(DATA_BLINDFOLD_GONE, false);
     }
 
-    public BossState getBossState() {
+    public BossState getState() {
         return BossState.values()[entityData.get(DATA_STATE)];
     }
 
-    private void setBossState(BossState state) {
+    public boolean isClothGone() { return entityData.get(DATA_CLOTH_GONE); }
+
+    public boolean isBlindfoldGone() { return entityData.get(DATA_BLINDFOLD_GONE); }
+
+    private void setState(BossState state) {
+        stateTicks = 0;
         entityData.set(DATA_STATE, state.ordinal());
         refreshDimensions();
-    }
-
-    public boolean isClothGone() {
-        return entityData.get(DATA_CLOTH_GONE);
     }
 
     @Override
@@ -118,153 +132,311 @@ public class Nethen extends Monster implements GeoEntity {
 
     @Override
     public EntityDimensions getDefaultDimensions(Pose pose) {
-        if (getBossState() == BossState.SITTING) {
+        if (getState().sitting()) {
             return EntityDimensions.scalable(1.4F, 2.0F).withEyeHeight(1.6F);
         }
         return super.getDefaultDimensions(pose);
     }
 
     @Override
-    protected void addAdditionalSaveData(ValueOutput output) {
-        super.addAdditionalSaveData(output);
-        output.putInt("BossState", getBossState().ordinal());
+    public boolean isPushable() {
+        return !getState().sitting();
+    }
+
+    /** Начать боевую фазу: новый запас здоровья и новая полоска. */
+    private void startPhase(ServerLevel level, BossState state) {
+        setState(state);
+        phaseMaxHealth = BossScaling.phaseHealth(fighters(level), state.phaseIndex());
+        phaseHealth = phaseMaxHealth;
+        bossBar.setName(Component.translatable(
+                "bar.nethen.phase" + (state.phaseIndex() + 1)));
+        bossBar.setColor(switch (state.phaseIndex()) {
+            case 0 -> BossEvent.BossBarColor.WHITE;
+            case 1 -> BossEvent.BossBarColor.PURPLE;
+            default -> BossEvent.BossBarColor.RED;
+        });
+        bossBar.setProgress(1.0F);
+        bossBar.setVisible(true);
+    }
+
+    // ---------- участники боя ----------
+
+    public List<ServerPlayer> nearbyPlayers(ServerLevel level, double range) {
+        return level.players().stream()
+                .filter(p -> p.isAlive() && !p.isSpectator() && distanceTo(p) <= range)
+                .toList();
+    }
+
+    private List<ServerPlayer> fighters(ServerLevel level) {
+        return level.players().stream()
+                .filter(p -> participants.contains(p.getUUID()) && !p.isSpectator())
+                .toList();
+    }
+
+    /** Ближайший участник, которого можно атаковать (не творческий). */
+    Player nearestTarget(ServerLevel level, double range) {
+        Player best = null;
+        for (ServerPlayer p : fighters(level)) {
+            if (p.isAlive() && !p.isCreative() && distanceTo(p) <= range
+                    && (best == null || distanceTo(p) < distanceTo(best))) {
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    public boolean speaksPlural(ServerLevel level) {
+        return (getState() != BossState.IDLE && participants.size() >= 2)
+                || nearbyPlayers(level, JOIN_RANGE).size() >= 2;
+    }
+
+    /** Новые игроки увеличивают здоровье, доля на полоске сохраняется. */
+    private void join(ServerLevel level, List<ServerPlayer> players) {
+        boolean added = false;
+        for (ServerPlayer p : players) {
+            added |= participants.add(p.getUUID());
+        }
+        if (added && getState() != BossState.IDLE && phaseMaxHealth > 0) {
+            float ratio = phaseHealth / phaseMaxHealth;
+            phaseMaxHealth = BossScaling.phaseHealth(fighters(level), getState().phaseIndex());
+            phaseHealth = ratio * phaseMaxHealth;
+        }
+    }
+
+    // ---------- меню и начало боя ----------
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (getState() != BossState.IDLE || hand != InteractionHand.MAIN_HAND) {
+            return super.mobInteract(player, hand);
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            PacketDistributor.sendToPlayer(serverPlayer, new ModPayloads.OpenMenu(getId()));
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    /** 0 - поговорить, 1 - атаковать. */
+    public void menuChoice(ServerPlayer player, int choice) {
+        if (getState() != BossState.IDLE || distanceTo(player) > 8) {
+            return;
+        }
+        if (choice == 0) {
+            talk((ServerLevel) level());
+        } else if (choice == 1) {
+            provoke((ServerLevel) level(), player);
+        }
+    }
+
+    private void talk(ServerLevel level) {
+        if (dialogue.busy()) {
+            return;
+        }
+        faceNearest(level);
+        dialogue.say(level, BossLine.TALK_1, 0);
+        dialogue.say(level, BossLine.TALK_2, 80);
+        // Заготовка кат-сцены: 8 секунд камера смотрит на босса
+        triggerAnim("action", BossAnimations.TALK);
+        for (ServerPlayer p : nearbyPlayers(level, JOIN_RANGE)) {
+            PacketDistributor.sendToPlayer(p, new ModPayloads.Cutscene(getId(), 160));
+        }
+    }
+
+    private void provoke(ServerLevel level, Player attacker) {
+        participants.clear();
+        participants.add(attacker.getUUID());
+        join(level, nearbyPlayers(level, JOIN_RANGE));
+        emptyTicks = 0;
+        startPhase(level, BossState.PHASE1);
+        phase1.clear();
+        dialogue.clear();
+        dialogue.say(level, BossLine.PROVOKED, 0);
+        triggerAnim("action", BossAnimations.PROVOKED);
+        playSound(SoundEvents.WITHER_SPAWN, 0.6F, 1.6F);
+    }
+
+    private void resetFight() {
+        participants.clear();
+        phase1.clear();
+        phase2.clear();
+        dialogue.clear();
+        stopTriggeredAnim("action", null);
+        getNavigation().stop();
+        entityData.set(DATA_CLOTH_GONE, false);
+        entityData.set(DATA_BLINDFOLD_GONE, false);
+        setState(BossState.IDLE);
+        bossBar.setVisible(false);
         if (home != null) {
-            output.putBoolean("HasHome", true);
-            output.putDouble("HomeX", home.x);
-            output.putDouble("HomeY", home.y);
-            output.putDouble("HomeZ", home.z);
+            teleportTo(home.x, home.y, home.z);
         }
-    }
-
-    @Override
-    protected void readAdditionalSaveData(ValueInput input) {
-        super.readAdditionalSaveData(input);
-        if (input.getBooleanOr("HasHome", false)) {
-            home = new Vec3(input.getDoubleOr("HomeX", 0), input.getDoubleOr("HomeY", 0),
-                    input.getDoubleOr("HomeZ", 0));
-        }
-        if (input.getIntOr("BossState", 0) != 0) { // переход после перезахода пропускается
-            setBossState(BossState.FIGHTING);
-            entityData.set(DATA_CLOTH_GONE, true);
-        }
-    }
-
-    @Override
-    public boolean removeWhenFarAway(double distance) {
-        return false;
     }
 
     // ---------- каждый тик на сервере ----------
+
     @Override
     protected void customServerAiStep(ServerLevel level) {
         super.customServerAiStep(level);
-        bossBar.setProgress(getHealth() / getMaxHealth());
-        if (home == null && onGround()) {
+        if (home == null) {
             home = position();
         }
+        dialogue.tick(level);
         if (blockTicks > 0 && --blockTicks == 0) {
             stopTriggeredAnim("action", null);
         }
-        if (getBossState() == BossState.TRANSITION) {
-            transitionTick++;
-            if (transitionTick == 94) { // бросок ткани
-                level.sendParticles(ParticleTypes.POOF, getX(), getY() + 2.5, getZ(),
-                        30, 0.6, 0.6, 0.6, 0.05);
-                playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5F, 0.6F);
+
+        BossState state = getState();
+        if (state == BossState.IDLE) {
+            if (tickCount % 20 == 0) {
+                greet(level);
             }
-            if (transitionTick == 120) {
-                entityData.set(DATA_CLOTH_GONE, true);
+            return;
+        }
+
+        if (tickCount % 20 == 0) {
+            join(level, nearbyPlayers(level, JOIN_RANGE));
+            boolean anyone = fighters(level).stream().anyMatch(p -> p.isAlive() && distanceTo(p) <= 48);
+            emptyTicks = anyone ? 0 : emptyTicks + 20;
+            if (emptyTicks >= 600) { // 30 с никого нет - садится обратно
+                resetFight();
+                return;
             }
-            if (transitionTick >= TRANSITION_TICKS) {
-                setBossState(BossState.FIGHTING);
+        }
+
+        stateTicks++;
+        switch (state) {
+            case PHASE1 -> phase1.tick(level);
+            case TO_PHASE2 -> {
+                if (stateTicks == 94) {
+                    level.sendParticles(ParticleTypes.POOF, getX(), getY() + 2.5, getZ(),
+                            30, 0.6, 0.6, 0.6, 0.05);
+                    playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5F, 0.6F);
+                }
+                if (stateTicks == 120) entityData.set(DATA_CLOTH_GONE, true);
+                if (stateTicks >= 140) startPhase(level, BossState.PHASE2);
             }
+            case PHASE2 -> phase2.tick(level);
+            case TO_PHASE3 -> {
+                if (stateTicks == 12) entityData.set(DATA_BLINDFOLD_GONE, true);
+                if (stateTicks >= 24) startPhase(level, BossState.PHASE3);
+            }
+            case PHASE3 -> faceNearest(level); // сюда позже добавятся атаки III фазы
+            default -> { }
+        }
+        if (!getState().changing()) {
+            bossBar.setProgress(Mth.clamp(phaseHealth / phaseMaxHealth, 0.0F, 1.0F));
         }
     }
 
-    private void startTransition() {
-        transitionTick = 0;
-        stopTriggeredAnim("action", null);
-        getNavigation().stop();
-        setBossState(BossState.TRANSITION);
-        bossBar.setColor(BossEvent.BossBarColor.PURPLE);
-        playSound(SoundEvents.WITHER_SPAWN, 1.0F, 1.4F);
+    private void greet(ServerLevel level) {
+        boolean newcomer = false;
+        for (ServerPlayer p : nearbyPlayers(level, 8)) {
+            if (participants.add(p.getUUID())) { // здоровается с каждым один раз
+                newcomer = true;
+                p.sendOverlayMessage(Component.translatable("menu.nethen.hint"));
+            }
+        }
+        if (newcomer) {
+            dialogue.say(level, BossLine.GREETING, 0);
+        }
     }
 
     // ---------- получение урона ----------
+
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) { // /kill и пустота
             return super.hurtServer(level, source, damage);
         }
-        BossState state = getBossState();
-        if (state == BossState.TRANSITION) {
+        if (!(source.getEntity() instanceof Player attacker)) {
+            return false; // лавой и ловушками его не убить
+        }
+        BossState state = getState();
+        if (state == BossState.IDLE) { // ударили без разговора
+            provoke(level, attacker);
+            phase1.onHit();
             return false;
         }
-        if (state == BossState.SITTING) {
-            float half = getMaxHealth() / 2.0F;
-            boolean hurt = super.hurtServer(level, source, Math.min(damage, getHealth() - half));
-            if (getHealth() <= half + 0.01F) {
-                startTransition();
-            }
-            return hurt;
+        if (state.changing()) {
+            return false;
         }
-        Entity attacker = source.getEntity();
-        if (attacker != null && blockTicks == 0 && isInArc(attacker, 120)
+        if (attacker instanceof ServerPlayer serverPlayer) {
+            join(level, List.of(serverPlayer));
+        }
+        if (state == BossState.PHASE2 && blockTicks == 0 && isInArc(attacker, 120)
                 && random.nextFloat() < PARRY_CHANCE) {
             parry();
             damage *= PARRY_DAMAGE_LEFT;
         }
-        return super.hurtServer(level, source, damage);
+
+        damageCooldownTime = 0; // чтобы удары нескольких игроков не гасили друг друга
+        if (state == BossState.PHASE3 && damage >= phaseHealth) {
+            bossBar.setProgress(0);
+            return super.hurtServer(level, source, 1_000_000F); // смерть
+        }
+        if (!super.hurtServer(level, source, 0.01F)) { // только вспышка и звук
+            return false;
+        }
+        setHealth(getMaxHealth());
+        phaseHealth -= damage;
+        if (state == BossState.PHASE1) {
+            phase1.onHit();
+        }
+        if (phaseHealth <= 0) {
+            bossBar.setProgress(0);
+            if (state == BossState.PHASE1) beginStandUp(level);
+            else if (state == BossState.PHASE2) beginBlindfold(level);
+        }
+        return true;
+    }
+
+    private void beginStandUp(ServerLevel level) {
+        phase1.clear();
+        stopTriggeredAnim("action", null);
+        if (home != null) teleportTo(home.x, home.y, home.z);
+        setState(BossState.TO_PHASE2);
+        dialogue.say(level, BossLine.PHASE2, 0);
+    }
+
+    private void beginBlindfold(ServerLevel level) {
+        phase2.clear();
+        blockTicks = 0;
+        stopTriggeredAnim("action", null);
+        getNavigation().stop();
+        setState(BossState.TO_PHASE3);
+        dialogue.say(level, BossLine.PHASE3, 0);
     }
 
     private void parry() {
         int pick = random.nextInt(3);
-        String anim = pick == 0 ? "pair" : pick == 1 ? "block_1h" : "block_2h";
-        blockTicks = pick == 0 ? 13 : 30;
+        String anim = pick == 0 ? BossAnimations.PARRY
+                : pick == 1 ? BossAnimations.BLOCK_1H : BossAnimations.BLOCK_2H;
+        blockTicks = pick == 0 ? 8 : 30;
         triggerAnim("action", anim);
         playSound(SoundEvents.ANVIL_LAND, 0.4F, 1.8F);
     }
 
-    public boolean isParrying() {
-        return blockTicks > 0;
-    }
+    boolean isParrying() { return blockTicks > 0; }
 
     // ---------- помощники для ударов ----------
-    /** Находится ли цель в секторе перед боссом. arc = 360 значит со всех сторон. */
-    private boolean isInArc(Entity target, double arc) {
-        if (arc >= 360) {
-            return true;
-        }
+
+    boolean isInArc(Entity target, double arc) {
+        if (arc >= 360) return true;
         Vec3 look = Vec3.directionFromRotation(0, yBodyRot);
         Vec3 to = new Vec3(target.getX() - getX(), 0, target.getZ() - getZ()).normalize();
         return look.dot(to) >= Math.cos(Math.toRadians(arc / 2));
     }
 
-    public void hitArea(ServerLevel level, double range, double arc, float damage) {
-        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
-                getBoundingBox().inflate(range),
-                e -> e != this && e.isAlive() && (e instanceof Player || e == getTarget()))) {
-            if (distanceTo(victim) <= range && isInArc(victim, arc)) {
-                DamageSource source = damageSources().mobAttack(this);
-                if (victim.hurtServer(level, source, damage)) {
-                    victim.knockback(0.6, getX() - victim.getX(), getZ() - victim.getZ(),
-                            source, damage, false);
-                }
-            }
-        }
-        playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.8F);
-    }
-
-    /** Урон по кругу вокруг точки (облако разрезов). */
-    public void hitCircle(ServerLevel level, Vec3 center, double radius, float damage) {
-        for (Player victim : level.getEntitiesOfClass(Player.class,
-                getDimensions(getPose()).makeBoundingBox(center.x, center.y, center.z).inflate(radius),
-                e -> e.isAlive() && e.position().distanceTo(center) <= radius)) {
-            victim.hurtServer(level, damageSources().mobAttack(this), damage);
+    /** Удар по игроку: fraction - доля его максимального здоровья. */
+    void strike(ServerLevel level, Player victim, float fraction) {
+        DamageSource source = damageSources().mobAttack(this);
+        float damage = BossScaling.rawDamage(victim, fraction);
+        if (victim.hurtServer(level, source, damage)) {
+            victim.knockback(0.5, getX() - victim.getX(), getZ() - victim.getZ(),
+                    source, damage, false);
         }
     }
 
-    public void faceTarget(Entity target) {
+    void faceTarget(Entity target) {
         float yaw = (float) Math.toDegrees(Math.atan2(
                 target.getZ() - getZ(), target.getX() - getX())) - 90.0F;
         setYRot(yaw);
@@ -272,16 +444,14 @@ public class Nethen extends Monster implements GeoEntity {
         setYHeadRot(yaw);
     }
 
-    // ---------- телепорты ----------
-    private void teleportWithEffect(ServerLevel level, double x, double y, double z) {
-        level.sendParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 20, 0.5, 0.8, 0.5, 0.02);
-        teleportTo(x, y, z);
-        playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 1.0F);
+    private void faceNearest(ServerLevel level) {
+        List<ServerPlayer> near = nearbyPlayers(level, JOIN_RANGE);
+        if (!near.isEmpty()) faceTarget(near.get(0));
     }
 
-    /** Телепорт на min..max блоков от точки в свободное место с опорой под ногами. */
-    public boolean teleportAround(ServerLevel level, Vec3 center, double min, double max) {
-        for (int i = 0; i < 16; i++) {
+    /** Телепорт в свободное место на расстоянии min-max от точки. */
+    boolean teleportAround(ServerLevel level, Vec3 center, double min, double max) {
+        for (int i = 0; i < 24; i++) {
             double angle = random.nextDouble() * Math.PI * 2;
             double dist = min + random.nextDouble() * (max - min);
             double x = center.x + Math.cos(angle) * dist;
@@ -290,40 +460,75 @@ public class Nethen extends Monster implements GeoEntity {
             boolean free = level.noCollision(this, getDimensions(getPose()).makeBoundingBox(x, y, z));
             boolean ground = !level.getBlockState(BlockPos.containing(x, y - 0.5, z)).isAir();
             if (free && ground) {
-                teleportWithEffect(level, x, y, z);
+                jumpTo(level, new Vec3(x, y, z));
                 return true;
             }
         }
         return false;
     }
 
-    public void blinkAroundHome(ServerLevel level) {
-        teleportAround(level, home != null ? home : position(), 4, 7);
+    void jumpTo(ServerLevel level, Vec3 pos) {
+        level.sendParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 20, 0.5, 0.8, 0.5, 0.02);
+        teleportTo(pos.x, pos.y, pos.z);
+        playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 1.0F);
     }
 
-    public void returnHome(ServerLevel level) {
-        if (home != null) {
-            teleportWithEffect(level, home.x, home.y, home.z);
-        }
+    Vec3 home() { return home == null ? position() : home; }
+
+    // ---------- сохранение, смерть, полоска ----------
+
+    public void markNatural() { this.natural = true; }
+
+    // Бой не сохраняется: после перезахода босс снова сидит на своём месте
+    @Override
+    protected void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putBoolean("Natural", natural);
+        Vec3 pos = home();
+        output.putDouble("HomeX", pos.x);
+        output.putDouble("HomeY", pos.y);
+        output.putDouble("HomeZ", pos.z);
     }
 
-    // ---------- смерть ----------
+    @Override
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        natural = input.getBooleanOr("Natural", false);
+        home = new Vec3(input.getDoubleOr("HomeX", getX()),
+                input.getDoubleOr("HomeY", getY()), input.getDoubleOr("HomeZ", getZ()));
+        setPos(home.x, home.y, home.z);
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) { return false; }
+
     @Override
     public void die(DamageSource source) {
         stopTriggeredAnim("action", null);
+        if (level() instanceof ServerLevel level) {
+            dialogue.clear();
+            dialogue.say(level, BossLine.DEATH, 0);
+        }
         super.die(source);
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        if (natural && reason.shouldDestroy() && level() instanceof ServerLevel level) {
+            NethenNaturalSpawn.onBossGone(level);
+        }
+        super.remove(reason);
     }
 
     @Override
     protected void tickDeath() {
         deathTime++;
-        if (deathTime >= 60 && !level().isClientSide() && !isRemoved()) { // 3 с
+        if (deathTime >= 60 && !level().isClientSide() && !isRemoved()) {
             level().broadcastEntityEvent(this, (byte) 60);
             remove(Entity.RemovalReason.KILLED);
         }
     }
 
-    // ---------- полоска босса ----------
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
@@ -337,6 +542,7 @@ public class Nethen extends Monster implements GeoEntity {
     }
 
     // ---------- GeckoLib ----------
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<Nethen>("move", 4, test -> {
@@ -344,20 +550,28 @@ public class Nethen extends Monster implements GeoEntity {
             if (boss.isDeadOrDying()) {
                 return test.setAndContinue(DEATH);
             }
-            return switch (boss.getBossState()) {
-                case SITTING -> test.setAndContinue(SIT);
-                case TRANSITION -> test.setAndContinue(STAND_SEQUENCE);
-                case FIGHTING -> test.setAndContinue(test.isMoving() ? WALK : STANCE);
+            return switch (boss.getState()) {
+                case IDLE, PHASE1 -> test.setAndContinue(SIT);
+                case TO_PHASE2 -> test.setAndContinue(STAND_SEQUENCE);
+                case PHASE2 -> test.setAndContinue(test.isMoving() ? WALK : STANCE);
+                case TO_PHASE3 -> test.setAndContinue(BLINDFOLD);
+                case PHASE3 -> test.setAndContinue(STANCE);
             };
         }));
+
         // Разовые действия. Добавлен вторым, поэтому перекрывает move.
         AnimationController<Nethen> action =
                 new AnimationController<Nethen>("action", 3, test -> PlayState.STOP);
-        for (String name : ONE_SHOT) {
+        for (String name : Phase2Attacks.animationNames()) {
             action.triggerableAnim(name, RawAnimation.begin().thenPlay(name));
         }
-        action.triggerableAnim("block_1h", RawAnimation.begin().thenPlayAndHold("block_1h"));
-        action.triggerableAnim("block_2h", RawAnimation.begin().thenPlayAndHold("block_2h"));
+        for (String name : new String[]{BossAnimations.PARRY, BossAnimations.PROVOKED,
+                BossAnimations.TALK}) {
+            action.triggerableAnim(name, RawAnimation.begin().thenPlay(name));
+        }
+        for (String name : new String[]{BossAnimations.BLOCK_1H, BossAnimations.BLOCK_2H}) {
+            action.triggerableAnim(name, RawAnimation.begin().thenPlayAndHold(name));
+        }
         controllers.add(action);
     }
 

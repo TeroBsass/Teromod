@@ -1,12 +1,18 @@
 package com.tero.teromod;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.EnumMap;
 
 /**
  * All sound "recipes" of the mod in one place. Every effect is a few vanilla sounds layered on top of
@@ -15,6 +21,24 @@ import net.minecraft.world.level.Level;
  * method here and nothing else has to change.
  */
 public final class ModSounds {
+    public static final DeferredRegister<SoundEvent> SOUNDS =
+            DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, TeroMod.MODID);
+    // for one player and plural
+    public static final Map<BossLine, DeferredHolder<SoundEvent, SoundEvent>> SINGLE =
+            new EnumMap<>(BossLine.class);
+    public static final Map<BossLine, DeferredHolder<SoundEvent, SoundEvent>> PLURAL =
+            new EnumMap<>(BossLine.class);
+    static {
+        for (BossLine line : BossLine.values()) {
+            SINGLE.put(line, sound("dialog." + line.id));
+            PLURAL.put(line, sound("dialog." + line.id + ".plural"));
+        }
+    }
+
+    private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
+        return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
+                Identifier.fromNamespaceAndPath(TeroMod.MODID, name)));
+    }
     private ModSounds() {
     }
 

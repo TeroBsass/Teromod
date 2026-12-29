@@ -84,6 +84,9 @@ public class TeroMod {
         ModEntities.ITEMS.register(modEventBus);
         ModMenus.MENUS.register(modEventBus);
         ModRecipeSerializers.RECIPE_SERIALIZERS.register(modEventBus);
+        ModSounds.SOUNDS.register(modEventBus);
+        ModAttachments.ATTACHMENTS.register(modEventBus);
+        modEventBus.addListener(ModPayloads::register); // пакеты меню и камеры
         // Register the Deferred Register to the mod event bus so items get registered
         ITEMS.register(modEventBus);
         // Register the Deferred Register to the mod event bus so tabs get registered

@@ -13,26 +13,34 @@ import net.minecraft.resources.Identifier;
 
 public class NethenRenderer<R extends LivingEntityRenderState & GeoRenderState>
         extends GeoEntityRenderer<Nethen, R> {
+
     private static final DataTicket<Boolean> CLOTH_GONE =
             DataTicket.create("nethen_cloth_gone", Boolean.class);
-    private static final DataTicket<Boolean> TRANSITION =
-            DataTicket.create("nethen_transition", Boolean.class);
-    private static final String[] WRAPPING = {"wrap_1", "wrap_2", "wrap_3", "wrap_4", "wrap_5",
-            "wrap_6", "wrap_7", "wrap_8", "wrap_tip", "cloth_flag", "cloth", "pull_1", "pull_2",
-            "pull_3", "cloth_tail_1", "cloth_tail_2"};
+    private static final DataTicket<Boolean> BLINDFOLD_GONE =
+            DataTicket.create("nethen_blindfold_gone", Boolean.class);
+    private static final DataTicket<Boolean> STANDING_UP =
+            DataTicket.create("nethen_standing_up", Boolean.class);
+
+    // Имена групп из Outliner. Отсутствующие просто пропускаются.
+    private static final String[] WRAPPING = {
+            "wrap_1", "wrap_2", "wrap_3", "wrap_4", "wrap_5", "wrap_6", "wrap_7", "wrap_8",
+            "wrap_tip", "cloth_flag", "cloth", "pull_1", "pull_2", "pull_3",
+            "cloth_tail_1", "cloth_tail_2"
+    };
     private static final String[] HAND_CLOTH = {"cloth_hand", "cloth_bundle", "cloth_thrown"};
+    private static final String[] BLINDFOLD = {"повязка"};
 
     public NethenRenderer(EntityRendererProvider.Context context) {
-        super(context, new DefaultedEntityGeoModel<Nethen>(
-                Identifier.fromNamespaceAndPath(TeroMod.MODID, "nethen"))
-                .withAltTexture(Identifier.fromNamespaceAndPath(TeroMod.MODID, "nethen_texture")));
+        super(context, new DefaultedEntityGeoModel<>(
+                Identifier.fromNamespaceAndPath(TeroMod.MODID, "nethen")));
         this.shadowRadius = 0.6F;
     }
 
     @Override
     public void addRenderData(Nethen boss, Void unused, R state, float partialTick) {
         state.addGeckolibData(CLOTH_GONE, boss.isClothGone());
-        state.addGeckolibData(TRANSITION, boss.getBossState() == Nethen.BossState.TRANSITION);
+        state.addGeckolibData(BLINDFOLD_GONE, boss.isBlindfoldGone());
+        state.addGeckolibData(STANDING_UP, boss.getState() == Nethen.BossState.TO_PHASE2);
     }
 
     @Override
@@ -41,8 +49,11 @@ public class NethenRenderer<R extends LivingEntityRenderState & GeoRenderState>
         if (state.getOrDefaultGeckolibData(CLOTH_GONE, false)) {
             hide(bones, WRAPPING);
         }
-        if (!state.getOrDefaultGeckolibData(TRANSITION, false)) {
+        if (!state.getOrDefaultGeckolibData(STANDING_UP, false)) {
             hide(bones, HAND_CLOTH);
+        }
+        if (state.getOrDefaultGeckolibData(BLINDFOLD_GONE, false)) {
+            hide(bones, BLINDFOLD);
         }
     }
 
@@ -52,7 +63,7 @@ public class NethenRenderer<R extends LivingEntityRenderState & GeoRenderState>
         }
     }
 
-    // Чтобы при смерти игра не заваливала модель набок поверх анимации death
+    // Чтобы игра не заваливала модель набок поверх анимации death
     @Override
     protected float getDeathMaxRotation(GeoRenderState state) {
         return 0.0F;
