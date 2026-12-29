@@ -93,3 +93,10 @@ Extra funcs for Vanila minecraft.
     versionRange="[0,)"
     ordering="NONE"
     side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="geckolib"
+    type="required"
+    versionRange="[5.5.7,)"
+    ordering = "NONE"
+    side = "BOTH"

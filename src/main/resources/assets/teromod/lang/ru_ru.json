@@ -55,5 +55,7 @@
   "message.teromod.altar_boss_exists": "Владыка уже пробуждён.",
   "message.teromod.altar_busy": "Алтарь безмолвен. Что-то шевелится...",
   "subtitle.teromod.summon": "Дракон и тьма — одно целое",
-  "title.teromod.summon": "ВЛАДЫКА БЕЗДНЫ"
+  "title.teromod.summon": "ВЛАДЫКА БЕЗДНЫ",
+  "entity.teromod.nethen": "Нейзен",
+  "item.teromod.nethen_spawn_egg": "Яйцо призыва Нейзена"
 }

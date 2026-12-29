@@ -62,5 +62,7 @@
   "message.teromod.altar_boss_exists": "The sovereign is already awake.",
   "message.teromod.altar_busy": "The altar is silent. Something stirs...",
   "subtitle.teromod.summon": "The dragon and the darkness are one",
-  "title.teromod.summon": "ABYSSAL SOVEREIGN"
+  "title.teromod.summon": "ABYSSAL SOVEREIGN",
+  "entity.teromod.nethen": "Nethen",
+  "item.teromod.nethen_spawn_egg": "Nethen Spawn Egg"
 }

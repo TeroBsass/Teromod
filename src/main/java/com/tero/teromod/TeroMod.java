@@ -1,5 +1,7 @@
 package com.tero.teromod;
 
+import com.tero.teromod.nethen.Nethen;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -21,6 +23,8 @@ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+
+import static com.tero.teromod.ModEntities.NETHEN;
 
 // The value here should match an entry in the META-INF/neoforge.mods.toml file
 @Mod(TeroMod.MODID)
@@ -77,6 +81,7 @@ public class TeroMod {
         ModItems.ITEMS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModEntities.ENTITIES.register(modEventBus);
+        ModEntities.ITEMS.register(modEventBus);
         ModMenus.MENUS.register(modEventBus);
         ModRecipeSerializers.RECIPE_SERIALIZERS.register(modEventBus);
         // Register the Deferred Register to the mod event bus so items get registered
@@ -91,7 +96,13 @@ public class TeroMod {
 
         // Register the item to a creative tab
         modEventBus.addListener(this::addCreative);
-
+        modEventBus.addListener((EntityAttributeCreationEvent event) -> event.put(ModEntities.NETHEN.get(),
+                Nethen.createAttributes().build()));
+        modEventBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
+            if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+                event.accept(ModEntities.NETHEN_SPAWN_EGG);
+            }
+        });
         // Register our mod's ModConfigSpec so that FML can create and load the config file for us
         modContainer.registerConfig(ModConfig.Type.LOCAL, Config.SPEC);
     }
