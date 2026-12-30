@@ -42,6 +42,14 @@ final class Phase2Attacks {
     }
 
     void tick(ServerLevel level) {
+        if (boss.isParrying()) { // блок прерывает начатую атаку
+            if (current != null) {
+                current = null;
+                pause = 8;
+            }
+            boss.getNavigation().stop();
+            return;
+        }
         if (current != null) {
             time++;
             if (Arrays.stream(current.hits()).anyMatch(hit -> hit == time)) hit(level);
@@ -53,7 +61,7 @@ final class Phase2Attacks {
             return;
         }
         if (target == null || !target.isAlive() || target.isRemoved() || target.isCreative()) target = boss.randomTarget(level, 48);
-        if (target == null || boss.isParrying()) {
+        if (target == null) {
             boss.getNavigation().stop();
             return;
         }
