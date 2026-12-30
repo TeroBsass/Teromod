@@ -53,6 +53,9 @@ public class Nethen extends Monster implements GeoEntity {
     private static final double JOIN_RANGE = 16;
     // standup 48 + unwrapped 72 + blaze_show 65 + stace_center 27
     private static final int STAND_TICKS = 211;
+    private static final int BLIND_HIDE = 12;
+    private static final int BLIND_END = 24;
+
 
     private static final EntityDataAccessor<Integer> DATA_STATE =
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.INT);
@@ -333,8 +336,8 @@ public class Nethen extends Monster implements GeoEntity {
             }
             case PHASE2 -> phase2.tick(level);
             case TO_PHASE3 -> {
-                if (stateTicks == 12) entityData.set(DATA_BLINDFOLD_GONE, true);
-                if (stateTicks >= 24) startPhase(level, BossState.PHASE3);
+                if (stateTicks == BLIND_HIDE) entityData.set(DATA_BLINDFOLD_GONE, true);
+                if (stateTicks >= BLIND_END) startPhase(level, BossState.PHASE3);
             }
             case PHASE3 -> faceNearest(level); // сюда позже добавятся атаки III фазы
             default -> { }
@@ -381,7 +384,7 @@ public class Nethen extends Monster implements GeoEntity {
         if (attacker instanceof ServerPlayer serverPlayer) {
             join(level, List.of(serverPlayer));
         }
-        boolean third = state == BossState.TO_PHASE3;
+        boolean third = state == BossState.PHASE3;
         if ((state == BossState.PHASE2 || third) && blockTicks == 0
                 && isInArc(attacker, third ? 220 : 120)
                 && random.nextFloat() < (third ? 0.65F: PARRY_CHANCE)) {
