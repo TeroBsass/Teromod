@@ -4,6 +4,7 @@ public final class BossAnimations {
     public static final String SIT = "sit";
     public static final String STAND_UP = "standup";
     public static final String UNWRAP = "unwrapped";
+    public static final String BLAZE_SHOW = "blaze_show";
     public static final String STANCE_ENTER = "stace_center";
     public static final String COMBAT_IDLE = "combat_idle";
     public static final String WALK = "walk";

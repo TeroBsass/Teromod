@@ -51,6 +51,8 @@ public class Nethen extends Monster implements GeoEntity {
     private static final float PARRY_CHANCE = 0.25F;
     private static final float PARRY_DAMAGE_LEFT = 0.4F;
     private static final double JOIN_RANGE = 16;
+    // standup 48 + unwrapped 72 + blaze_show 65 + stace_center 27
+    private static final int STAND_TICKS = 211;
 
     private static final EntityDataAccessor<Integer> DATA_STATE =
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.INT);
@@ -64,6 +66,7 @@ public class Nethen extends Monster implements GeoEntity {
     private static final RawAnimation SIT = RawAnimation.begin().thenLoop(BossAnimations.SIT);
     private static final RawAnimation STAND_SEQUENCE = RawAnimation.begin()
             .thenPlay(BossAnimations.STAND_UP).thenPlay(BossAnimations.UNWRAP)
+            .thenPlay(BossAnimations.BLAZE_SHOW)
             .thenPlay(BossAnimations.STANCE_ENTER).thenLoop(BossAnimations.COMBAT_IDLE);
     private static final RawAnimation STANCE = RawAnimation.begin().thenLoop(BossAnimations.COMBAT_IDLE);
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop(BossAnimations.WALK);
@@ -326,7 +329,7 @@ public class Nethen extends Monster implements GeoEntity {
                     playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5F, 0.6F);
                 }
                 if (stateTicks == 120) entityData.set(DATA_CLOTH_GONE, true);
-                if (stateTicks >= 140) startPhase(level, BossState.PHASE2);
+                if (stateTicks >= STAND_TICKS) startPhase(level, BossState.PHASE2);
             }
             case PHASE2 -> phase2.tick(level);
             case TO_PHASE3 -> {
