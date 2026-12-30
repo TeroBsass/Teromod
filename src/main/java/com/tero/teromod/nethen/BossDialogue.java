@@ -38,7 +38,7 @@ final class BossDialogue {
 
     private void send(ServerLevel level, BossLine line) {
         boolean plural = boss.speaksPlural(level);
-        String key = "dialog.swordmaster." + line.id + (plural ? ".plural" : "");
+        String key = "dialog.nethen." + line.id + (plural ? ".plural" : "");
         Component message = Component.literal("<")
                 .append(boss.getDisplayName())
                 .append("> ")

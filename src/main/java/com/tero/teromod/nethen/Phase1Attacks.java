@@ -76,9 +76,10 @@ final class Phase1Attacks {
             escapeIn = 20;
         }
         if (--strikeIn <= 0) {
-            strikeIn = 80 + boss.getRandom().nextInt(40);
-            if (boss.teleportAround(level, target.position(), 1.5, 2.5)) {
-                boss.faceTarget(target);
+            strikeIn = (int) ((80 + boss.getRandom().nextInt(40)) / boss.tempo());
+            Player victim = boss.nearestTarget(level, 32);
+            if (victim != null && boss.teleportAround(level, target.position(), 1.5, 2.5)) {
+                boss.faceTarget(victim);
                 strikeTicks = 0;
             }
         }

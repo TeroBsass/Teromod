@@ -203,4 +203,3 @@ idea {
     }
 }
 
-apply from: 'nethen-resources.gradle'

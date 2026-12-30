@@ -11,6 +11,7 @@ import com.tero.teromod.ModPayloads;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -24,6 +25,8 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -55,6 +58,8 @@ public class Nethen extends Monster implements GeoEntity {
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_BLINDFOLD_GONE =
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> DATA_SHOW =
+            SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.STRING);
 
     private static final RawAnimation SIT = RawAnimation.begin().thenLoop(BossAnimations.SIT);
     private static final RawAnimation STAND_SEQUENCE = RawAnimation.begin()
@@ -72,6 +77,7 @@ public class Nethen extends Monster implements GeoEntity {
     private final Phase1Attacks phase1 = new Phase1Attacks(this);
     private final Phase2Attacks phase2 = new Phase2Attacks(this);
     private final BossDialogue dialogue = new BossDialogue(this);
+    private final Dome dome = new Dome(this);
 
     private float phaseHealth;
     private float phaseMaxHealth;
@@ -106,6 +112,7 @@ public class Nethen extends Monster implements GeoEntity {
         builder.define(DATA_STATE, 0);
         builder.define(DATA_CLOTH_GONE, false);
         builder.define(DATA_BLINDFOLD_GONE, false);
+        builder.define(DATA_SHOW, "");
     }
 
     public BossState getState() {
@@ -192,6 +199,7 @@ public class Nethen extends Monster implements GeoEntity {
 
     /** Новые игроки увеличивают здоровье, доля на полоске сохраняется. */
     private void join(ServerLevel level, List<ServerPlayer> players) {
+        if (dome.active()) return;
         boolean added = false;
         for (ServerPlayer p : players) {
             added |= participants.add(p.getUUID());
@@ -256,6 +264,7 @@ public class Nethen extends Monster implements GeoEntity {
     }
 
     private void resetFight() {
+        dome.clear();
         participants.clear();
         phase1.clear();
         phase2.clear();
@@ -279,6 +288,7 @@ public class Nethen extends Monster implements GeoEntity {
         if (home == null) {
             home = position();
         }
+        if (!getShow().isEmpty()) return;
         dialogue.tick(level);
         if (blockTicks > 0 && --blockTicks == 0) {
             stopTriggeredAnim("action", null);
@@ -289,6 +299,10 @@ public class Nethen extends Monster implements GeoEntity {
             if (tickCount % 20 == 0) {
                 greet(level);
             }
+            return;
+        }
+        if (dome.active() && !dome.tick(level)) {
+            resetFight();
             return;
         }
 
@@ -347,9 +361,11 @@ public class Nethen extends Monster implements GeoEntity {
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) { // /kill и пустота
             return super.hurtServer(level, source, damage);
         }
+        if (!getShow().isEmpty()) return false;
         if (!(source.getEntity() instanceof Player attacker)) {
             return false; // лавой и ловушками его не убить
         }
+        if (dome.active() && !dome.isMember(attacker)) return false;
         BossState state = getState();
         if (state == BossState.IDLE) { // ударили без разговора
             provoke(level, attacker);
@@ -362,9 +378,15 @@ public class Nethen extends Monster implements GeoEntity {
         if (attacker instanceof ServerPlayer serverPlayer) {
             join(level, List.of(serverPlayer));
         }
-        if (state == BossState.PHASE2 && blockTicks == 0 && isInArc(attacker, 120)
-                && random.nextFloat() < PARRY_CHANCE) {
+        boolean third = state == BossState.TO_PHASE3;
+        if ((state == BossState.PHASE2 || third) && blockTicks == 0
+                && isInArc(attacker, third ? 220 : 120)
+                && random.nextFloat() < (third ? 0.65F: PARRY_CHANCE)) {
             parry();
+            if(third) {
+                blockTicks = 12;
+                repel(source, attacker, damage);
+            }
             damage *= PARRY_DAMAGE_LEFT;
         }
 
@@ -398,6 +420,7 @@ public class Nethen extends Monster implements GeoEntity {
     }
 
     private void beginBlindfold(ServerLevel level) {
+        dome.start(level, home(), fighters(level));
         phase2.clear();
         blockTicks = 0;
         stopTriggeredAnim("action", null);
@@ -504,6 +527,7 @@ public class Nethen extends Monster implements GeoEntity {
 
     @Override
     public void die(DamageSource source) {
+        dome.clear();
         stopTriggeredAnim("action", null);
         if (level() instanceof ServerLevel level) {
             dialogue.clear();
@@ -550,6 +574,10 @@ public class Nethen extends Monster implements GeoEntity {
             if (boss.isDeadOrDying()) {
                 return test.setAndContinue(DEATH);
             }
+            String show = boss.getShow();
+            if (!show.isEmpty()) {
+                return test.setAndContinue(RawAnimation.begin().thenPlay(show));
+            }
             return switch (boss.getState()) {
                 case IDLE, PHASE1 -> test.setAndContinue(SIT);
                 case TO_PHASE2 -> test.setAndContinue(STAND_SEQUENCE);
@@ -573,6 +601,59 @@ public class Nethen extends Monster implements GeoEntity {
             action.triggerableAnim(name, RawAnimation.begin().thenPlayAndHold(name));
         }
         controllers.add(action);
+    }
+
+    public String getShow() { return entityData.get(DATA_SHOW); }
+
+    public void show(String name) {
+        stopTriggeredAnim("action", null);
+        entityData.set(DATA_SHOW, name);
+    }
+
+    public void walkTo(Vec3 to) {
+        show(BossAnimations.WALK);
+        getNavigation().moveTo(to.x, to.y, to.z, 1.0);
+    }
+
+    public void look(boolean clothOff, boolean blindfoldOff) {
+        entityData.set(DATA_CLOTH_GONE, clothOff);
+        entityData.set(DATA_BLINDFOLD_GONE, blindfoldOff);
+    }
+
+    public void stopShow() {
+        getNavigation().stop();
+        home = position();
+        entityData.set(DATA_SHOW, "");
+    }
+
+    public void turn(float angle) {
+        setYRot(angle);
+        setYBodyRot(angle);
+        setYHeadRot(angle);
+    }
+
+    void forget(UUID id) { participants.remove(id); }
+
+    Player randomTarget(ServerLevel level, double range) {
+        List<ServerPlayer> list = fighters(level).stream()
+                .filter(p -> p.isAlive() && !p.isCreative() && distanceTo(p) <= range)
+                .toList();
+        return list.isEmpty() ? null : list.get(random.nextInt(list.size()));
+    }
+
+    /** Bigger num - shorter pauses **/
+    float tempo() {
+        float t = 1 + 0.15F * Math.max(0, Math.min(participants.size() - 1, 4));
+        return getState() == BossState.PHASE3 ? t * 1.6F : t;
+    }
+
+    private void  repel(DamageSource source, Player p, float damage) {
+        p.knockback(1.4, getX() - p.getX(), getZ() - p.getZ(), source, damage, false);
+        if (p instanceof ServerPlayer sp) {
+            sp.connection.send(new ClientboundSetEntityMotionPacket(sp));
+        }
+        p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 40, 0));
+        p.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 40, 0));
     }
 
     @Override

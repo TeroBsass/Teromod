@@ -1,5 +1,6 @@
 package com.tero.teromod;
 
+import com.tero.teromod.nethen.BossLine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -13,6 +14,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.EnumMap;
+import java.util.Map;
 
 /**
  * All sound "recipes" of the mod in one place. Every effect is a few vanilla sounds layered on top of

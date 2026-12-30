@@ -32,6 +32,7 @@ final class Phase2Attacks {
     private Attack last;
     private int time;
     private int pause = 20;
+    private Player target;
 
     Phase2Attacks(Nethen boss) { this.boss = boss; }
 
@@ -46,11 +47,12 @@ final class Phase2Attacks {
             if (Arrays.stream(current.hits()).anyMatch(hit -> hit == time)) hit(level);
             if (time >= current.duration()) {
                 current = null;
-                pause = 8 + boss.getRandom().nextInt(16);
+                pause =  (int) ((8 + boss.getRandom().nextInt(16)) / boss.tempo());
+                target = null;
             }
             return;
         }
-        Player target = boss.nearestTarget(level, 48);
+        if (target == null || !target.isAlive() || target.isRemoved() || target.isCreative()) target = boss.randomTarget(level, 48);
         if (target == null || boss.isParrying()) {
             boss.getNavigation().stop();
             return;

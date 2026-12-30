@@ -28,7 +28,7 @@ public class NethenRenderer<R extends LivingEntityRenderState & GeoRenderState>
             "cloth_tail_1", "cloth_tail_2"
     };
     private static final String[] HAND_CLOTH = {"cloth_hand", "cloth_bundle", "cloth_thrown"};
-    private static final String[] BLINDFOLD = {"повязка"};
+    private static final String[] BLINDFOLD = {"P"};
 
     public NethenRenderer(EntityRendererProvider.Context context) {
         super(context, new DefaultedEntityGeoModel<>(
@@ -40,7 +40,7 @@ public class NethenRenderer<R extends LivingEntityRenderState & GeoRenderState>
     public void addRenderData(Nethen boss, Void unused, R state, float partialTick) {
         state.addGeckolibData(CLOTH_GONE, boss.isClothGone());
         state.addGeckolibData(BLINDFOLD_GONE, boss.isBlindfoldGone());
-        state.addGeckolibData(STANDING_UP, boss.getState() == Nethen.BossState.TO_PHASE2);
+        state.addGeckolibData(STANDING_UP, boss.getState() == BossState.TO_PHASE2 || boss.getShow().equals("unwrapped"));
     }
 
     @Override
