@@ -1,6 +1,7 @@
 """Превращает ролик в кадры и звук для катсцены.
 
-Запуск из корня проекта: python tools/make_cutscene.py путь/к/ролику.mp4
+Запуск из корня проекта: python tools/make_cutscene.py путь/к/ролику.mp4 [высота]
+Высота по умолчанию 1080. Если мод получается слишком большим, укажите 720.
 Нужен ffmpeg.
 """
 import pathlib
@@ -9,9 +10,11 @@ import sys
 
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "src/main/resources/assets/teromod"
 
-if len(sys.argv) != 2 or not pathlib.Path(sys.argv[1]).is_file():
+if len(sys.argv) not in (2, 3) or not pathlib.Path(sys.argv[1]).is_file():
     sys.exit(__doc__)
 video = sys.argv[1]
+height = int(sys.argv[2]) if len(sys.argv) == 3 else 1080
+width = height * 16 // 9
 frames = ASSETS / "textures/cutscene/backstage"
 sound = ASSETS / "sounds/cutscene/backstage.ogg"
 frames.mkdir(parents=True, exist_ok=True)
@@ -19,8 +22,8 @@ sound.parent.mkdir(parents=True, exist_ok=True)
 for old in frames.glob("*.png"):
     old.unlink()
 
-picture = ("fps=10,scale=640:360:force_original_aspect_ratio=decrease,"
-           "pad=640:360:(ow-iw)/2:(oh-ih)/2,split[a][b];"
+picture = (f"fps=10,scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,"
+           f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,split[a][b];"
            "[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1")
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-vf", picture,
                 str(frames / "%04d.png")], check=True)
