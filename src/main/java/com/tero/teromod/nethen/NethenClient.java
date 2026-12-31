@@ -23,6 +23,6 @@ public class NethenClient {
         event.register(ModPayloads.OpenMenu.TYPE, (payload, context) ->
                 Minecraft.getInstance().gui.setScreen(new BossMenuScreen(payload.entityId())));
         event.register(ModPayloads.Cutscene.TYPE, (payload, context) ->
-                Minecraft.getInstance().gui.setScreen(new CutsceneScreen()));
+                Minecraft.getInstance().gui.setScreen(new CutsceneScreen(payload.entityId())));
     }
 }

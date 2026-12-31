@@ -1,29 +1,49 @@
 package com.tero.teromod.nethen;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import com.tero.teromod.ModPayloads;
 import com.tero.teromod.TeroMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
-/** Катсцена: кадры на весь экран и звук. Пока открыта, игрок не двигается. */
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+/** Катсцена на весь экран. Пока открыта, игрок не двигается; после неё начинается бой. */
 public class CutsceneScreen extends Screen {
-    private static final int FPS = 10;            // как в tools/make_cutscene.py
-    private static final int WIDTH = 640;
-    private static final int HEIGHT = 360;
+    private static final int FPS = 10; // как в tools/make_cutscene.py
+    private static final Identifier SCREEN =
+            Identifier.fromNamespaceAndPath(TeroMod.MODID, "cutscene_screen");
 
+    private final int bossId;
     private final int frames = countFrames();
+    // кадры 1080p читаются заранее в отдельном потоке, иначе игра подтормаживает
+    private final BlockingQueue<NativeImage> ready = new ArrayBlockingQueue<>(6);
+    private volatile boolean stopped;
+    private Thread loader;
+    private DynamicTexture texture;
     private SoundInstance sound;
-    private Identifier shown;
+    private int shown;      // номер кадра на экране
+    private int imageWidth;
+    private int imageHeight;
     private long startedAt;
 
-    public CutsceneScreen() {
+    public CutsceneScreen(int bossId) {
         super(Component.empty());
+        this.bossId = bossId;
     }
 
     private static Identifier frame(int number) {
@@ -40,37 +60,101 @@ public class CutsceneScreen extends Screen {
     }
 
     @Override
+    protected void init() {
+        if (loader != null || frames == 0) return; // init вызывается и при смене размера окна
+        ResourceManager resources = Minecraft.getInstance().getResourceManager();
+        loader = new Thread(() -> load(resources), "teromod-cutscene");
+        loader.setDaemon(true);
+        loader.start();
+    }
+
+    private void load(ResourceManager resources) {
+        for (int i = 1; i <= frames && !stopped; i++) {
+            NativeImage image = null;
+            try (InputStream stream = resources.getResourceOrThrow(frame(i)).open()) {
+                image = NativeImage.read(stream);
+                while (!stopped) {
+                    if (ready.offer(image, 50, TimeUnit.MILLISECONDS)) {
+                        image = null;
+                        break;
+                    }
+                }
+            } catch (IOException e) {
+                TeroMod.LOGGER.error("Cutscene frame {} failed", i, e);
+                return;
+            } catch (InterruptedException e) {
+                return;
+            } finally {
+                if (image != null) image.close();
+            }
+        }
+    }
+
+    @Override
     public void tick() {
         Minecraft.getInstance().getMusicManager().stopPlaying();
         boolean over = startedAt != 0 && (System.nanoTime() - startedAt) / 1e9 >= (double) frames / FPS;
-        if (frames == 0 || over) onClose();
+        if (frames == 0 || over) {
+            // 1 = "атаковать": история рассказана, начинается бой
+            ClientPacketDistributor.sendToServer(new ModPayloads.MenuChoice(bossId, 1));
+            onClose();
+        }
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(RenderPipelines.GUI, 0, 0, width, height, 0xFF000000);
-        if (frames == 0) return;
-        if (startedAt == 0) {
-            startedAt = System.nanoTime();
+        update();
+        if (texture == null) return;
+        int w = Math.min(width, height * imageWidth / imageHeight);
+        int h = w * imageHeight / imageWidth;
+        graphics.blit(RenderPipelines.GUI_TEXTURED, SCREEN, (width - w) / 2, (height - h) / 2, 0, 0,
+                w, h, imageWidth, imageHeight, imageWidth, imageHeight);
+    }
+
+    /** Ставит на экран кадр, который сейчас должен идти по времени. */
+    private void update() {
+        int wanted = startedAt == 0 ? 1
+                : Math.min(frames, 1 + (int) ((System.nanoTime() - startedAt) * FPS / 1_000_000_000L));
+        NativeImage image = null;
+        while (shown < wanted) {
+            NativeImage next = ready.poll();
+            if (next == null) break;
+            if (image != null) image.close(); // пропущенный кадр
+            image = next;
+            shown++;
+        }
+        if (image == null) return;
+
+        if (texture == null) {
+            imageWidth = image.getWidth();
+            imageHeight = image.getHeight();
+            texture = new DynamicTexture(() -> "teromod cutscene", image);
+            Minecraft.getInstance().getTextureManager().register(SCREEN, texture);
+            startedAt = System.nanoTime(); // звук стартует вместе с первым кадром
             sound = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(
                     Identifier.fromNamespaceAndPath(TeroMod.MODID, "cutscene.backstage")), 1.0F, 1.0F);
             Minecraft.getInstance().getSoundManager().play(sound);
+        } else {
+            texture.setPixels(image);
+            texture.upload();
         }
-        int number = Math.min(frames, 1 + (int) ((System.nanoTime() - startedAt) * FPS / 1_000_000_000L));
-        Identifier next = frame(number);
-        int w = Math.min(width, height * WIDTH / HEIGHT);
-        int h = w * HEIGHT / WIDTH;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, next, (width - w) / 2, (height - h) / 2, 0, 0,
-                w, h, WIDTH, HEIGHT, WIDTH, HEIGHT);
-        // прошлый кадр выгружаем, чтобы не забивать видеопамять
-        if (shown != null && !shown.equals(next)) {
-            Minecraft.getInstance().getTextureManager().release(shown);
-        }
-        shown = next;
     }
 
     @Override
     public void removed() {
+        stopped = true;
+        if (loader != null) {
+            loader.interrupt();
+            try {
+                loader.join(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        NativeImage left;
+        while ((left = ready.poll()) != null) left.close();
+        if (texture != null) Minecraft.getInstance().getTextureManager().release(SCREEN);
         if (sound != null) Minecraft.getInstance().getSoundManager().stop(sound);
         super.removed();
     }
