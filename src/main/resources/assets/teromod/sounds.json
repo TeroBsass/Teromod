@@ -13,6 +13,7 @@
   "dialog.phase3.plural": {"sounds": []},
   "dialog.death": {"sounds": []},
   "dialog.death.plural": {"sounds": []},
+  "cutscene.backstage": {"sounds": [{"name": "teromod:cutscene/backstage", "stream": true}]},
   "music.phase1": {"sounds": [{"name": "teromod:music/phase1", "stream": true}]},
   "music.phase2": {"sounds": [{"name": "teromod:music/phase2", "stream": true}]},
   "music.phase3": {"sounds": [{"name": "teromod:music/phase3", "stream": true}]}

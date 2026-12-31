@@ -18,5 +18,5 @@ public final class BossAnimations {
     public static final String FURY_STANCE = "fury_stance";
     public static final String FURY_RUN = "fury_run";
     public static final String FURY_BLOCK = "fury_block";
-    public static final String FURY_BACK_BLOCK = "fury_back_block";
+    public static final String FURY_BACK_BLOCK = "fury_block2";
 }
