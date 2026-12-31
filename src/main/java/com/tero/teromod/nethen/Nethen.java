@@ -53,9 +53,9 @@ public class Nethen extends Monster implements GeoEntity {
     private static final double JOIN_RANGE = 16;
     // standup 48 + unwrapped 72 + blaze_show 65 + stace_center 27
     private static final int STAND_TICKS = 211;
-    private static final int BLIND_HIDE = 12;
-    private static final int BLIND_END = 24;
-
+    private static final int BLIND_HIDE = 60;
+    private static final int BLIND_END = 63; // glass_tale_off длится 3,1 с
+    private static final int PARRY_REST = 30; // после блока бьётся без защиты
 
     private static final EntityDataAccessor<Integer> DATA_STATE =
             SynchedEntityData.defineId(Nethen.class, EntityDataSerializers.INT);
@@ -73,6 +73,9 @@ public class Nethen extends Monster implements GeoEntity {
             .thenPlay(BossAnimations.STANCE_ENTER).thenLoop(BossAnimations.COMBAT_IDLE);
     private static final RawAnimation STANCE = RawAnimation.begin().thenLoop(BossAnimations.COMBAT_IDLE);
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop(BossAnimations.WALK);
+    private static final RawAnimation FURY_STANCE =
+            RawAnimation.begin().thenLoop(BossAnimations.FURY_STANCE);
+    private static final RawAnimation FURY_RUN = RawAnimation.begin().thenLoop(BossAnimations.FURY_RUN);
     private static final RawAnimation BLINDFOLD =
             RawAnimation.begin().thenPlayAndHold(BossAnimations.BLINDFOLD_OFF);
     private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold(BossAnimations.DEATH);
@@ -82,6 +85,7 @@ public class Nethen extends Monster implements GeoEntity {
     private final Set<UUID> participants = new HashSet<>();
     private final Phase1Attacks phase1 = new Phase1Attacks(this);
     private final Phase2Attacks phase2 = new Phase2Attacks(this);
+    private final Phase3Attacks phase3 = new Phase3Attacks(this);
     private final BossDialogue dialogue = new BossDialogue(this);
     private final Dome dome = new Dome(this);
 
@@ -90,6 +94,7 @@ public class Nethen extends Monster implements GeoEntity {
     private int stateTicks;
     private int emptyTicks;
     private int blockTicks;
+    private int parryRest;
     private Vec3 home;
     private boolean natural;
 
@@ -107,7 +112,8 @@ public class Nethen extends Monster implements GeoEntity {
                 .add(Attributes.MAX_HEALTH, 100.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.25)
                 .add(Attributes.FOLLOW_RANGE, 48.0)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0)
+                .add(Attributes.STEP_HEIGHT, 1.25);
     }
 
     // ---------- состояние ----------
@@ -274,6 +280,9 @@ public class Nethen extends Monster implements GeoEntity {
         participants.clear();
         phase1.clear();
         phase2.clear();
+        phase3.clear();
+        blockTicks = 0;
+        parryRest = 0;
         dialogue.clear();
         stopTriggeredAnim("action", null);
         getNavigation().stop();
@@ -296,7 +305,9 @@ public class Nethen extends Monster implements GeoEntity {
         }
         if (!getShow().isEmpty()) return;
         dialogue.tick(level);
+        if (parryRest > 0) parryRest--;
         if (blockTicks > 0 && --blockTicks == 0) {
+            parryRest = PARRY_REST;
             stopTriggeredAnim("action", null);
         }
 
@@ -339,7 +350,7 @@ public class Nethen extends Monster implements GeoEntity {
                 if (stateTicks == BLIND_HIDE) entityData.set(DATA_BLINDFOLD_GONE, true);
                 if (stateTicks >= BLIND_END) startPhase(level, BossState.PHASE3);
             }
-            case PHASE3 -> faceNearest(level); // сюда позже добавятся атаки III фазы
+            case PHASE3 -> phase3.tick(level);
             default -> { }
         }
         if (!getState().changing()) {
@@ -386,12 +397,13 @@ public class Nethen extends Monster implements GeoEntity {
         }
         boolean third = state == BossState.PHASE3;
         if ((state == BossState.PHASE2 || third) && blockTicks == 0
-                && isInArc(attacker, third ? 220 : 120)
+                && parryRest == 0 && isInArc(attacker, third ? 360 : 120)
                 && random.nextFloat() < (third ? 0.65F: PARRY_CHANCE)) {
-            parry();
-            if(third) {
-                blockTicks = 12;
+            if (third) {
+                furyBlock(attacker);
                 repel(source, attacker, damage);
+            } else {
+                parry();
             }
             damage *= PARRY_DAMAGE_LEFT;
         }
@@ -426,7 +438,9 @@ public class Nethen extends Monster implements GeoEntity {
     }
 
     private void beginBlindfold(ServerLevel level) {
+        if (home != null) jumpTo(level, home); // в центр купола
         dome.start(level, home(), fighters(level));
+        phase3.clear();
         phase2.clear();
         blockTicks = 0;
         stopTriggeredAnim("action", null);
@@ -444,6 +458,15 @@ public class Nethen extends Monster implements GeoEntity {
         playSound(SoundEvents.ANVIL_LAND, 0.4F, 1.8F);
     }
 
+    /** III фаза: спереди обычный блок, сзади мечом за спиной. */
+    private void furyBlock(Entity attacker) {
+        boolean front = isInArc(attacker, 180);
+        if (front) faceTarget(attacker);
+        blockTicks = 12;
+        triggerAnim("action", front ? BossAnimations.FURY_BLOCK : BossAnimations.FURY_BACK_BLOCK);
+        playSound(SoundEvents.ANVIL_LAND, 0.4F, 1.8F);
+    }
+
     boolean isParrying() { return blockTicks > 0; }
 
     // ---------- помощники для ударов ----------
@@ -456,13 +479,15 @@ public class Nethen extends Monster implements GeoEntity {
     }
 
     /** Удар по игроку: fraction - доля его максимального здоровья. */
-    void strike(ServerLevel level, Player victim, float fraction) {
+    boolean strike(ServerLevel level, Player victim, float fraction) {
         DamageSource source = damageSources().mobAttack(this);
         float damage = BossScaling.rawDamage(victim, fraction);
         if (victim.hurtServer(level, source, damage)) {
             victim.knockback(0.5, getX() - victim.getX(), getZ() - victim.getZ(),
                     source, damage, false);
+            return true;
         }
+        return false;
     }
 
     void faceTarget(Entity target) {
@@ -589,7 +614,7 @@ public class Nethen extends Monster implements GeoEntity {
                 case TO_PHASE2 -> test.setAndContinue(STAND_SEQUENCE);
                 case PHASE2 -> test.setAndContinue(test.isMoving() ? WALK : STANCE);
                 case TO_PHASE3 -> test.setAndContinue(BLINDFOLD);
-                case PHASE3 -> test.setAndContinue(STANCE);
+                case PHASE3 -> test.setAndContinue(test.isMoving() ? FURY_RUN : FURY_STANCE);
             };
         }));
 
@@ -599,11 +624,15 @@ public class Nethen extends Monster implements GeoEntity {
         for (String name : Phase2Attacks.animationNames()) {
             action.triggerableAnim(name, RawAnimation.begin().thenPlay(name));
         }
+        for (String name : Phase3Attacks.animationNames()) {
+            action.triggerableAnim(name, RawAnimation.begin().thenPlay(name));
+        }
         for (String name : new String[]{BossAnimations.PARRY, BossAnimations.PROVOKED,
                 BossAnimations.TALK}) {
             action.triggerableAnim(name, RawAnimation.begin().thenPlay(name));
         }
-        for (String name : new String[]{BossAnimations.BLOCK_1H, BossAnimations.BLOCK_2H}) {
+        for (String name : new String[]{BossAnimations.BLOCK_1H, BossAnimations.BLOCK_2H,
+                BossAnimations.FURY_BLOCK, BossAnimations.FURY_BACK_BLOCK}) {
             action.triggerableAnim(name, RawAnimation.begin().thenPlayAndHold(name));
         }
         controllers.add(action);
