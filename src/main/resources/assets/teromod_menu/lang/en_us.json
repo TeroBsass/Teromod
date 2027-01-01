@@ -1,18 +1,6 @@
 {
-  "menu.nethen.subtitle": "The blindfolded sword master",
-  "menu.nethen.story": "Hear his story",
-  "menu.nethen.who": "Ask: who are you?",
-  "menu.nethen.how": "Ask for advice",
-  "menu.nethen.challenge": "⚔ Challenge him",
-  "menu.nethen.leave": "Leave",
   "dialog.nethen.story_1": "Now you know who I am.",
   "dialog.nethen.story_1.plural": "Now you all know who I am.",
-  "dialog.nethen.story_2": "I waited long for one who would listen to the end.",
-  "dialog.nethen.story_2.plural": "I waited long for those who would listen to the end.",
-  "dialog.nethen.story_3": "But the words are over. Show me your worth.",
-  "dialog.nethen.story_3.plural": "But the words are over. Show me your worth, all of you.",
-  "dialog.nethen.who": "One who was thrown out of the dojo. And one who returned.",
-  "dialog.nethen.who.plural": "One who was thrown out of the dojo. And one who returned.",
-  "dialog.nethen.hint": "Do not stand where my blade has cut the air.",
-  "dialog.nethen.hint.plural": "Do not stand where my blade has cut the air, any of you."
+  "dialog.nethen.story_2": "Show me your worth.",
+  "dialog.nethen.story_2.plural": "Show me your worth, all of you."
 }
