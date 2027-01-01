@@ -21,6 +21,8 @@ final class BossDialogue {
     BossDialogue(Nethen boss) { this.boss = boss; }
 
     void say(ServerLevel level, BossLine line, int delay) {
+        // вместо этих двух реплик теперь идёт ролик
+        if (line == BossLine.TALK_1 || line == BossLine.TALK_2) return;
         if (delay <= 0) send(level, line);
         else queue.add(new Queued(line, delay));
     }
