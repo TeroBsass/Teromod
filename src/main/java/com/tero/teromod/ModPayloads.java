@@ -1,5 +1,6 @@
 package com.tero.teromod;
 
+import com.tero.teromod.nethen.BossStory;
 import com.tero.teromod.nethen.Nethen;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -54,7 +55,11 @@ public final class ModPayloads {
         registrar.playToServer(MenuChoice.TYPE, MenuChoice.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player
                     && player.level().getEntity(payload.entityId()) instanceof Nethen boss) {
-                boss.menuChoice(player, payload.choice());
+                if (payload.choice() >= 2) {
+                    BossStory.choose(boss, player, payload.choice());
+                } else {
+                    boss.menuChoice(player, payload.choice());
+                }
             }
         });
     }
