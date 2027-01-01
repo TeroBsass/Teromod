@@ -1,0 +1,18 @@
+{
+  "menu.nethen.subtitle": "Мастер меча с повязкой на глазах",
+  "menu.nethen.story": "Выслушать его историю",
+  "menu.nethen.who": "Спросить: кто ты?",
+  "menu.nethen.how": "Попросить совета",
+  "menu.nethen.challenge": "⚔ Бросить вызов",
+  "menu.nethen.leave": "Уйти",
+  "dialog.nethen.story_1": "Теперь ты знаешь, кто я.",
+  "dialog.nethen.story_1.plural": "Теперь вы знаете, кто я.",
+  "dialog.nethen.story_2": "Я долго ждал того, кто дослушает до конца.",
+  "dialog.nethen.story_2.plural": "Я долго ждал тех, кто дослушает до конца.",
+  "dialog.nethen.story_3": "Но слова кончились. Покажи, чего ты стоишь.",
+  "dialog.nethen.story_3.plural": "Но слова кончились. Покажите, чего вы стоите.",
+  "dialog.nethen.who": "Тот, кого выбросили из додзё. И тот, кто вернулся.",
+  "dialog.nethen.who.plural": "Тот, кого выбросили из додзё. И тот, кто вернулся.",
+  "dialog.nethen.hint": "Не стой там, где мой меч уже рассёк воздух.",
+  "dialog.nethen.hint.plural": "Не стойте там, где мой меч уже рассёк воздух."
+}

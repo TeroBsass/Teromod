@@ -22,7 +22,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/** Катсцена на весь экран. Пока открыта, игрок не двигается; после неё начинается бой. */
+/** Катсцена на весь экран. Пока открыта, игрок не двигается; после неё босс договаривает. */
 public class CutsceneScreen extends Screen {
     private static final int FPS = 10; // как в tools/make_cutscene.py
     private static final Identifier SCREEN =
@@ -95,8 +95,8 @@ public class CutsceneScreen extends Screen {
         Minecraft.getInstance().getMusicManager().stopPlaying();
         boolean over = startedAt != 0 && (System.nanoTime() - startedAt) / 1e9 >= (double) frames / FPS;
         if (frames == 0 || over) {
-            // 1 = "атаковать": история рассказана, начинается бой
-            ClientPacketDistributor.sendToServer(new ModPayloads.MenuChoice(bossId, 1));
+            // 2 = "ролик закончился": ещё несколько реплик и бой
+            ClientPacketDistributor.sendToServer(new ModPayloads.MenuChoice(bossId, 2));
             onClose();
         }
     }
