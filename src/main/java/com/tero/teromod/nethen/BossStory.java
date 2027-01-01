@@ -12,7 +12,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
-/** Реплики из меню и после ролика. Пока они звучат, босс сидит; потом начинается бой. */
+/** Реплики после ролика. Пока они звучат, босс сидит; потом начинается бой. */
 @EventBusSubscriber(modid = TeroMod.MODID)
 public final class BossStory {
     private static final int LINE_TICKS = 70; // пауза между репликами, 3,5 с
@@ -26,26 +26,20 @@ public final class BossStory {
 
     private static final Map<Nethen, Session> SESSIONS = new HashMap<>();
 
-    /** 2 - ролик закончился, 3 - "кто ты?", 4 - "как победить?". */
+    /** 2 - ролик закончился. */
     public static void choose(Nethen boss, ServerPlayer player, int choice) {
-        if (!(boss.level() instanceof ServerLevel level) || boss.getState() != BossState.IDLE
-                || boss.distanceTo(player) > 8) {
+        if (choice != 2 || !(boss.level() instanceof ServerLevel level)
+                || boss.getState() != BossState.IDLE || boss.distanceTo(player) > 8
+                || SESSIONS.containsKey(boss)) {
             return;
         }
-        Session session = SESSIONS.computeIfAbsent(boss, Session::new);
-        if (session.listener != null || session.dialogue.busy()) return;
+        Session session = new Session(boss);
+        SESSIONS.put(boss, session);
         boss.faceTarget(player);
-        if (choice == 2) {
-            session.listener = player.getUUID();
-            session.fightIn = LINE_TICKS * 3;
-            session.dialogue.say(level, BossLine.STORY_1, 0);
-            session.dialogue.say(level, BossLine.STORY_2, LINE_TICKS);
-            session.dialogue.say(level, BossLine.STORY_3, LINE_TICKS * 2);
-        } else if (choice == 3) {
-            session.dialogue.say(level, BossLine.WHO, 0);
-        } else if (choice == 4) {
-            session.dialogue.say(level, BossLine.HINT, 0);
-        }
+        session.listener = player.getUUID();
+        session.fightIn = LINE_TICKS * 2;
+        session.dialogue.say(level, BossLine.STORY_1, 0);
+        session.dialogue.say(level, BossLine.STORY_2, LINE_TICKS);
     }
 
     @SubscribeEvent
@@ -62,9 +56,7 @@ public final class BossStory {
                 continue;
             }
             session.dialogue.tick(level);
-            if (session.listener == null) {
-                if (!session.dialogue.busy()) iterator.remove();
-            } else if (--session.fightIn <= 0) {
+            if (--session.fightIn <= 0) {
                 for (ServerPlayer p : level.players()) {
                     if (p.getUUID().equals(session.listener) && p.isAlive()) {
                         boss.menuChoice(p, 1); // бой, если игрок всё ещё рядом
