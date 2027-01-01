@@ -59,6 +59,16 @@ public class CutsceneScreen extends Screen {
         return count;
     }
 
+    /** Ролик один, а звук по языку игры. Пока английского файла нет, играет русский. */
+    private static Identifier voice() {
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean english = !minecraft.getLanguageManager().getSelected().startsWith("ru")
+                && minecraft.getResourceManager().getResource(Identifier.fromNamespaceAndPath(
+                        TeroMod.MODID, "sounds/cutscene/backstage_en.ogg")).isPresent();
+        return Identifier.fromNamespaceAndPath(TeroMod.MODID,
+                english ? "cutscene.backstage.en" : "cutscene.backstage");
+    }
+
     @Override
     protected void init() {
         if (loader != null || frames == 0) return; // init вызывается и при смене размера окна
@@ -132,8 +142,7 @@ public class CutsceneScreen extends Screen {
             texture = new DynamicTexture(() -> "teromod cutscene", image);
             Minecraft.getInstance().getTextureManager().register(SCREEN, texture);
             startedAt = System.nanoTime(); // звук стартует вместе с первым кадром
-            sound = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(
-                    Identifier.fromNamespaceAndPath(TeroMod.MODID, "cutscene.backstage")), 1.0F, 1.0F);
+            sound = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(voice()), 1.0F, 1.0F);
             Minecraft.getInstance().getSoundManager().play(sound);
         } else {
             texture.setPixels(image);
