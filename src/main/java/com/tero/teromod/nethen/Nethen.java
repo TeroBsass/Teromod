@@ -51,6 +51,8 @@ public class Nethen extends Monster implements GeoEntity {
     private static final float PARRY_CHANCE = 0.25F;
     private static final float PARRY_DAMAGE_LEFT = 0.4F;
     private static final double JOIN_RANGE = 16;
+    private static final float LATE_HEALTH = 0.3F; // опоздавший даёт 30% от обычной прибавки
+    private static final float LATE_FOCUS = 0.65F; // так часто бьёт опоздавших
     // standup 48 + unwrapped 72 + blaze_show 65 + stace_center 27
     private static final int STAND_TICKS = 211;
     private static final int BLIND_HIDE = 60;
@@ -83,6 +85,8 @@ public class Nethen extends Monster implements GeoEntity {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final ServerBossEvent bossBar;
     private final Set<UUID> participants = new HashSet<>();
+    private final Set<UUID> official = new HashSet<>(); // были рядом в начале боя
+    private boolean storyTold;
     private final Phase1Attacks phase1 = new Phase1Attacks(this);
     private final Phase2Attacks phase2 = new Phase2Attacks(this);
     private final Phase3Attacks phase3 = new Phase3Attacks(this);
@@ -165,7 +169,7 @@ public class Nethen extends Monster implements GeoEntity {
     /** Начать боевую фазу: новый запас здоровья и новая полоска. */
     private void startPhase(ServerLevel level, BossState state) {
         setState(state);
-        phaseMaxHealth = BossScaling.phaseHealth(fighters(level), state.phaseIndex());
+        phaseMaxHealth = healthFor(level, state.phaseIndex());
         phaseHealth = phaseMaxHealth;
         bossBar.setName(Component.translatable(
                 "bar.nethen.phase" + (state.phaseIndex() + 1)));
@@ -188,12 +192,33 @@ public class Nethen extends Monster implements GeoEntity {
 
     private List<ServerPlayer> fighters(ServerLevel level) {
         return level.players().stream()
-                .filter(p -> participants.contains(p.getUUID()) && !p.isSpectator())
+                .filter(p -> participants.contains(p.getUUID()) && !p.isSpectator()
+                        && (!dome.active() || dome.isMember(p))) // в куполе только впущенные
                 .toList();
+    }
+
+    private List<ServerPlayer> officials(ServerLevel level) {
+        return fighters(level).stream().filter(p -> official.contains(p.getUUID())).toList();
+    }
+
+    /** Здоровье фазы: свои считаются полностью, опоздавшие только немного. */
+    private float healthFor(ServerLevel level, int phase) {
+        float all = BossScaling.phaseHealth(fighters(level), phase);
+        List<ServerPlayer> own = officials(level);
+        if (own.isEmpty()) return all;
+        float base = BossScaling.phaseHealth(own, phase);
+        return base + Math.max(0, all - base) * LATE_HEALTH;
     }
 
     /** Ближайший участник, которого можно атаковать (не творческий). */
     Player nearestTarget(ServerLevel level, double range) {
+        // опоздавшие по очереди: два отрезка из трёх по 3 с
+        List<ServerPlayer> late = fighters(level).stream()
+                .filter(p -> !official.contains(p.getUUID()) && p.isAlive() && !p.isCreative()
+                        && distanceTo(p) <= range)
+                .toList();
+        int turn = tickCount / 60;
+        if (!late.isEmpty() && turn % 3 != 0) return late.get(turn % late.size());
         Player best = null;
         for (ServerPlayer p : fighters(level)) {
             if (p.isAlive() && !p.isCreative() && distanceTo(p) <= range
@@ -218,7 +243,7 @@ public class Nethen extends Monster implements GeoEntity {
         }
         if (added && getState() != BossState.IDLE && phaseMaxHealth > 0) {
             float ratio = phaseHealth / phaseMaxHealth;
-            phaseMaxHealth = BossScaling.phaseHealth(fighters(level), getState().phaseIndex());
+            phaseMaxHealth = healthFor(level, getState().phaseIndex());
             phaseHealth = ratio * phaseMaxHealth;
         }
     }
@@ -227,7 +252,7 @@ public class Nethen extends Monster implements GeoEntity {
 
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (getState() != BossState.IDLE || hand != InteractionHand.MAIN_HAND) {
+        if (getState() != BossState.IDLE || hand != InteractionHand.MAIN_HAND || BossStory.busy(this)) {
             return super.mobInteract(player, hand);
         }
         if (player instanceof ServerPlayer serverPlayer) {
@@ -238,46 +263,57 @@ public class Nethen extends Monster implements GeoEntity {
 
     /** 0 - поговорить, 1 - атаковать. */
     public void menuChoice(ServerPlayer player, int choice) {
-        if (getState() != BossState.IDLE || distanceTo(player) > 8) {
+        if (getState() != BossState.IDLE || distanceTo(player) > 8 || BossStory.busy(this)) {
             return;
         }
         if (choice == 0) {
-            talk((ServerLevel) level());
+            talk((ServerLevel) level(), player);
         } else if (choice == 1) {
             provoke((ServerLevel) level(), player);
         }
     }
 
-    private void talk(ServerLevel level) {
-        if (dialogue.busy()) {
+    private void talk(ServerLevel level, ServerPlayer player) {
+        if (storyTold) { // ролик показывается один раз
+            player.sendOverlayMessage(Component.translatable("menu.nethen.told"));
             return;
         }
-        faceNearest(level);
-        dialogue.say(level, BossLine.TALK_1, 0);
-        dialogue.say(level, BossLine.TALK_2, 80);
-        // Заготовка кат-сцены: 8 секунд камера смотрит на босса
-        triggerAnim("action", BossAnimations.TALK);
-        for (ServerPlayer p : nearbyPlayers(level, JOIN_RANGE)) {
-            PacketDistributor.sendToPlayer(p, new ModPayloads.Cutscene(getId(), 160));
-        }
+        faceTarget(player);
+        dialogue.clear();
+        BossStory.start(level, this, nearbyPlayers(level, JOIN_RANGE));
     }
 
     private void provoke(ServerLevel level, Player attacker) {
         participants.clear();
         participants.add(attacker.getUUID());
         join(level, nearbyPlayers(level, JOIN_RANGE));
+        startFight(level);
+        dialogue.say(level, BossLine.PROVOKED, 0);
+        triggerAnim("action", BossAnimations.PROVOKED);
+    }
+
+    /** Бой после ролика: свои - это зрители, где бы они сейчас ни были. */
+    void storyFight(ServerLevel level, List<ServerPlayer> viewers) {
+        storyTold = true;
+        participants.clear();
+        for (ServerPlayer p : viewers) participants.add(p.getUUID());
+        startFight(level);
+    }
+
+    private void startFight(ServerLevel level) {
+        official.clear();
+        official.addAll(participants);
         emptyTicks = 0;
         startPhase(level, BossState.PHASE1);
         phase1.clear();
         dialogue.clear();
-        dialogue.say(level, BossLine.PROVOKED, 0);
-        triggerAnim("action", BossAnimations.PROVOKED);
         playSound(SoundEvents.WITHER_SPAWN, 0.6F, 1.6F);
     }
 
     private void resetFight() {
         dome.clear();
         participants.clear();
+        official.clear();
         phase1.clear();
         phase2.clear();
         phase3.clear();
@@ -378,7 +414,7 @@ public class Nethen extends Monster implements GeoEntity {
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) { // /kill и пустота
             return super.hurtServer(level, source, damage);
         }
-        if (!getShow().isEmpty()) return false;
+        if (!getShow().isEmpty() || BossStory.busy(this)) return false;
         if (!(source.getEntity() instanceof Player attacker)) {
             return false; // лавой и ловушками его не убить
         }
@@ -439,7 +475,8 @@ public class Nethen extends Monster implements GeoEntity {
 
     private void beginBlindfold(ServerLevel level) {
         if (home != null) jumpTo(level, home); // в центр купола
-        dome.start(level, home(), fighters(level));
+        List<ServerPlayer> own = officials(level); // опоздавших купол выталкивает
+        dome.start(level, home(), own.isEmpty() ? fighters(level) : own);
         phase3.clear();
         phase2.clear();
         blockTicks = 0;
@@ -538,6 +575,7 @@ public class Nethen extends Monster implements GeoEntity {
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
         output.putBoolean("Natural", natural);
+        output.putBoolean("StoryTold", storyTold);
         Vec3 pos = home();
         output.putDouble("HomeX", pos.x);
         output.putDouble("HomeY", pos.y);
@@ -548,6 +586,7 @@ public class Nethen extends Monster implements GeoEntity {
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
         natural = input.getBooleanOr("Natural", false);
+        storyTold = input.getBooleanOr("StoryTold", false);
         home = new Vec3(input.getDoubleOr("HomeX", getX()),
                 input.getDoubleOr("HomeY", getY()), input.getDoubleOr("HomeZ", getZ()));
         setPos(home.x, home.y, home.z);
@@ -673,7 +712,13 @@ public class Nethen extends Monster implements GeoEntity {
         List<ServerPlayer> list = fighters(level).stream()
                 .filter(p -> p.isAlive() && !p.isCreative() && distanceTo(p) <= range)
                 .toList();
-        return list.isEmpty() ? null : list.get(random.nextInt(list.size()));
+        if (list.isEmpty()) return null;
+        List<ServerPlayer> late = list.stream().filter(p -> !official.contains(p.getUUID())).toList();
+        List<ServerPlayer> own = list.stream().filter(p -> official.contains(p.getUUID())).toList();
+        if (!late.isEmpty() && !own.isEmpty()) {
+            list = random.nextFloat() < LATE_FOCUS ? late : own;
+        }
+        return list.get(random.nextInt(list.size()));
     }
 
     /** Bigger num - shorter pauses **/
