@@ -1,6 +1,7 @@
 {
-  "dialog.nethen.story_1": "Теперь ты знаешь, кто я.",
-  "dialog.nethen.story_1.plural": "Теперь вы знаете, кто я.",
-  "dialog.nethen.story_2": "Покажи, чего ты стоишь.",
-  "dialog.nethen.story_2.plural": "Покажите, чего вы стоите."
+  "menu.nethen.told": "Эту историю он уже рассказал.",
+  "dialog.nethen.story_1": "И вот я здесь. Ты услышал всё, что я прошёл.",
+  "dialog.nethen.story_1.plural": "И вот я здесь. Вы услышали всё, что я прошёл.",
+  "dialog.nethen.story_2": "Это нельзя оставить без ответа. Ты сделал свой выбор.",
+  "dialog.nethen.story_2.plural": "Это нельзя оставить без ответа. Вы сделали свой выбор."
 }

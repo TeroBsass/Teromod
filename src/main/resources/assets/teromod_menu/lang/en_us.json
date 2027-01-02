@@ -1,6 +1,7 @@
 {
-  "dialog.nethen.story_1": "Now you know who I am.",
-  "dialog.nethen.story_1.plural": "Now you all know who I am.",
-  "dialog.nethen.story_2": "Show me your worth.",
-  "dialog.nethen.story_2.plural": "Show me your worth, all of you."
+  "menu.nethen.told": "He has already told this story.",
+  "dialog.nethen.story_1": "And so here I am. You have heard all I went through.",
+  "dialog.nethen.story_1.plural": "And so here I am. You have all heard what I went through.",
+  "dialog.nethen.story_2": "This cannot go unanswered. You have made your choice.",
+  "dialog.nethen.story_2.plural": "This cannot go unanswered. You have all made your choice."
 }

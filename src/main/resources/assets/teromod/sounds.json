@@ -1,10 +1,6 @@
 {
   "dialog.greeting": {"sounds": ["teromod:dialog/greeting"]},
   "dialog.greeting.plural": {"sounds": ["teromod:dialog/greeting_plural"]},
-  "dialog.talk_1": {"sounds": ["teromod:dialog/talk_1"]},
-  "dialog.talk_1.plural": {"sounds": ["teromod:dialog/talk_1_plural"]},
-  "dialog.talk_2": {"sounds": ["teromod:dialog/talk_2"]},
-  "dialog.talk_2.plural": {"sounds": ["teromod:dialog/talk_2_plural"]},
   "dialog.story_1": {"sounds": ["teromod:dialog/story_1"]},
   "dialog.story_1.plural": {"sounds": ["teromod:dialog/story_1_plural"]},
   "dialog.story_2": {"sounds": ["teromod:dialog/story_2"]},
